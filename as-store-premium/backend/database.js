@@ -337,6 +337,9 @@ export const initDatabase = async () => {
         ADD COLUMN IF NOT EXISTS closing_balance NUMERIC(12, 2) DEFAULT 0.00,
         ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;
 
+      ALTER TABLE payments
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;
+
       ALTER TABLE sale_items
         ADD COLUMN IF NOT EXISTS custom_product_name VARCHAR(255) DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS custom_brand_name VARCHAR(255) DEFAULT NULL;

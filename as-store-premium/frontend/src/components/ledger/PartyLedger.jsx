@@ -373,9 +373,9 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
       setEditFormData({
         amount: String(row.credit || row.debit || ''),
         payment_date: row.entry_date || today(),
-        payment_mode: extractPaymentMode(row.description) || 'cash',
-        reference_number: extractRefNumber(row.description) || '',
-        note: '',
+        payment_mode: row.payment_mode || extractPaymentMode(row.description) || 'cash',
+        reference_number: row.reference_number || extractRefNumber(row.description) || '',
+        note: row.note || '',
       });
     } else if (row.entry_type === 'credit_note') {
       setEditFormData({

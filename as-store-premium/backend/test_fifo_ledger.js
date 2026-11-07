@@ -8,7 +8,7 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { runQuery, getRecord, allRecords, runTransaction, pool } from './database.js';
-import { getCustomerLedger, getCustomerTotalOutstanding } from './ledgerEngine.js';
+import { getCustomerLedger, getCustomerTotalOutstanding, updateCustomerPaymentCore } from './ledgerEngine.js';
 
 const money = (val) => Math.round(Number(val || 0) * 100) / 100;
 
@@ -775,8 +775,98 @@ async function runTests() {
     console.log(`   [Test 14 Verified]: Initial Adv = ₹50,000, Sale = ₹15,000, Final Adv = ₹${cust7Outstanding.advance_balance}, Ledger Closing = ₹${advLedger.closing_balance}`);
     console.log('✔ Test 14 Passed: Invoices cleanly lessen available store credit without double-counting internal adjustments.');
 
+    // ──────────────────────────────────────────────────────────────────────────
+    // TEST 15: Edit Payment (updated_at integrity, FIFO re-allocation, note sync)
+    // ──────────────────────────────────────────────────────────────────────────
+    console.log('\n── TEST GROUP 15: Edit Payment From Ledger (updated_at, FIFO re-sync, Notes) ──');
+    const cust8Res = await runQuery(
+      `INSERT INTO customers (shop_id, name, mobile, address, opening_balance, advance_balance, opening_balance_date)
+       VALUES (?, 'Test Cust 8 Edit Payment', ?, 'Surat', 20000.00, 0.00, CURRENT_DATE) RETURNING id`,
+      [shopId, `999${String(Date.now()).slice(-7)}`]
+    );
+    const customer8Id = cust8Res.id;
+
+    // Create an invoice of 30,000
+    const invTestEditNum = `INV-TEST-EDIT-${Date.now()}`;
+    const editSale = await runQuery(
+      `INSERT INTO sales (shop_id, customer_id, invoice_number, total_amount, paid_amount, pending_amount, status, sale_date)
+       VALUES (?, ?, ?, 30000.00, 0.00, 30000.00, 'open', CURRENT_DATE) RETURNING id`,
+      [shopId, customer8Id, invTestEditNum]
+    );
+
+    // Initial payment of 25,000: allocates 20,000 to OB, 5,000 to invoice
+    const payEditNum = `PAY-EDIT-${Date.now()}`;
+    const initialPay = await runQuery(
+      `INSERT INTO payments (shop_id, customer_id, payment_number, amount, payment_mode, payment_date, note, notes, unallocated_amount)
+       VALUES (?, ?, ?, 25000.00, 'cash', CURRENT_DATE, 'Initial Note', 'Initial Note', 0.00) RETURNING *`,
+      [shopId, customer8Id, payEditNum]
+    );
+
+    await runQuery(
+      `INSERT INTO payment_allocations (payment_id, customer_id, allocation_type, amount_applied, notes)
+       VALUES (?, ?, 'opening_balance', 20000.00, 'Applied towards Opening Balance')`,
+      [initialPay.id, customer8Id]
+    );
+    await runQuery(
+      `INSERT INTO payment_allocations (payment_id, customer_id, sale_id, allocation_type, amount_applied, notes)
+       VALUES (?, ?, ?, 'invoice', 5000.00, 'Allocated to invoice')`,
+      [initialPay.id, customer8Id, editSale.id]
+    );
+    await runQuery('UPDATE sales SET paid_amount = 5000.00, pending_amount = 25000.00, status = \'partial\' WHERE id = ?', [editSale.id]);
+
+    // Check pre-edit invariant
+    await assertCustomerLedgerAndBalanceReconcile(customer8Id);
+
+    // 1. Edit payment amount from 25,000 to 45,000 (which pays 20,000 OB + 25,000 of invoice, leaving 5,000 pending)
+    const updatedPayResult = await updateCustomerPaymentCore(initialPay.id, {
+      amount: 45000.00,
+      payment_date: '2026-11-01',
+      payment_mode: 'upi',
+      reference_number: 'UPI-REF-9988',
+      note: 'Updated Note for Payment'
+    });
+
+    assert.strictEqual(Number(updatedPayResult.amount), 45000.00, 'Updated payment amount must be ₹45,000.00');
+    assert.strictEqual(updatedPayResult.note, 'Updated Note for Payment');
+    assert.strictEqual(updatedPayResult.notes, 'Updated Note for Payment');
+    assert.strictEqual(updatedPayResult.payment_mode, 'upi');
+    assert.strictEqual(updatedPayResult.reference_number, 'UPI-REF-9988');
+    assert.ok(updatedPayResult.updated_at, 'payments.updated_at must be populated');
+
+    // Check re-allocated invoice status
+    const refreshedSale = await getRecord('SELECT * FROM sales WHERE id = ?', [editSale.id]);
+    assert.strictEqual(Number(refreshedSale.paid_amount), 25000.00, 'Invoice paid_amount must be updated to ₹25,000.00');
+    assert.strictEqual(Number(refreshedSale.pending_amount), 5000.00, 'Invoice pending_amount must be ₹5,000.00');
+    assert.strictEqual(refreshedSale.status, 'partial');
+
+    // Total Outstanding = 5,000.00 (OB fully settled, 5,000 left on invoice)
+    const cust8Outstanding1 = await getCustomerTotalOutstanding(customer8Id, shopId);
+    assert.strictEqual(Number(cust8Outstanding1.total_outstanding), 5000.00, 'Total outstanding must be ₹5,000.00');
+
+    // Invariant check after amount edit
+    await assertCustomerLedgerAndBalanceReconcile(customer8Id);
+
+    // 2. Edit metadata only (no amount change) - e.g. update note and payment_mode
+    const updatedPayMeta = await updateCustomerPaymentCore(initialPay.id, {
+      amount: 45000.00, // same amount
+      payment_date: '2026-11-02',
+      payment_mode: 'bank',
+      reference_number: 'NEFT-5544',
+      note: 'Second Note Update'
+    });
+    assert.strictEqual(Number(updatedPayMeta.amount), 45000.00);
+    assert.strictEqual(updatedPayMeta.payment_mode, 'bank');
+    assert.strictEqual(updatedPayMeta.reference_number, 'NEFT-5544');
+    assert.strictEqual(updatedPayMeta.note, 'Second Note Update');
+    assert.strictEqual(Number(updatedPayMeta.unallocated_amount), 0.00, 'Unallocated advance must NOT be corrupted when amount is unchanged');
+
+    // Invariant check after metadata edit
+    await assertCustomerLedgerAndBalanceReconcile(customer8Id);
+
+    console.log('✔ Test 15 Passed: Payment edit updates updated_at, re-syncs FIFO allocations, preserves notes, and passes balance reconciliation.');
+
     console.log('\n================================================================');
-    console.log('   ALL 14 FIFO LEDGER & RECONCILIATION TEST GROUPS PASSED!       ');
+    console.log('   ALL 15 FIFO LEDGER & RECONCILIATION TEST GROUPS PASSED!       ');
     console.log('================================================================\n');
 
   } catch (err) {
