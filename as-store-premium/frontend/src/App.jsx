@@ -2133,12 +2133,16 @@ function SalesCreationWorkspace({
                       if (!nextItem?.product_id) {
                         setTimeout(() => {
                           const nextTrigger = document.getElementById(`sale-product-combobox-${nextIdx}`);
-                          if (nextTrigger) nextTrigger.click();
+                          if (nextTrigger) {
+                            nextTrigger.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            nextTrigger.click();
+                          }
                         }, 60);
                       } else {
                         setTimeout(() => {
                           const nextQty = document.getElementById(`sale-item-qty-${nextIdx}`);
                           if (nextQty) {
+                            nextQty.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             nextQty.focus();
                             nextQty.select();
                           }
@@ -2147,7 +2151,14 @@ function SalesCreationWorkspace({
                       return;
                     }
 
+                    const newIdx = items.length;
                     addSaleItem();
+                    setTimeout(() => {
+                      const nextTrigger = document.getElementById(`sale-product-combobox-${newIdx}`);
+                      if (nextTrigger) {
+                        nextTrigger.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }
+                    }, 80);
                   }}
                 />
               ))}
@@ -3125,7 +3136,7 @@ function App() {
     try {
       await Promise.all([
         loadCore(),
-        loadProductPage({ tab: ['tools', 'spares', 'battery', 'oca-glass'].includes(active) ? active : 'prices', page: 1 }),
+        loadProductPage({ tab: ['tools', 'spares', 'battery', 'oca-glass', 'other-category'].includes(active) ? active : 'prices', page: 1 }),
         active === 'stock' ? loadTab('stock', shopId) : Promise.resolve(),
       ]);
     } catch (err) {
@@ -4155,10 +4166,42 @@ function App() {
 
   const loadProductPage = async ({ tab = active, page = productPager.page, search = productSearchForTab(tab), currentShop = shopId } = {}) => {
     if (!token || role === 'customer') return;
+    const isCategoryTab = ['tools', 'spares', 'battery', 'oca-glass', 'other-category'].includes(tab);
     const requestId = ++productLoadSequenceRef.current;
     // Don't flash full-page loading spinner when typing in search to keep UI responsive
-    if (!search) setProductPageLoading(true);
+    if (!search || isCategoryTab) setProductPageLoading(true);
     try {
+      if (isCategoryTab) {
+        const params = new URLSearchParams({
+          page: '1',
+          limit: '5000',
+          lite: 'true',
+        });
+        if (currentShop) {
+          params.set('shop_id', String(currentShop));
+        }
+        const firstPage = await authedFetch(`/products?${params.toString()}`);
+        if (requestId !== productLoadSequenceRef.current) return;
+        let allRows = Array.isArray(firstPage) ? firstPage : (firstPage?.data || []);
+        const totalPages = Number(firstPage?.totalPages || 1);
+        if (totalPages > 1) {
+          const restPages = await Promise.all(
+            Array.from({ length: totalPages - 1 }, (_, idx) => {
+              const nextParams = new URLSearchParams(params);
+              nextParams.set('page', String(idx + 2));
+              return authedFetch(`/products?${nextParams.toString()}`);
+            })
+          );
+          if (requestId !== productLoadSequenceRef.current) return;
+          restPages.forEach((res) => {
+            const rows = Array.isArray(res) ? res : (res?.data || []);
+            allRows = allRows.concat(rows);
+          });
+        }
+        setData((prev) => ({ ...prev, productResults: allRows }));
+        return;
+      }
+
       const params = new URLSearchParams({
         page: String(page),
         limit: String(productPager.limit || 50),
@@ -4332,26 +4375,10 @@ function App() {
         else await loadProductPage({ tab, page: 1, currentShop });
       }
       if (tab === 'prices' || tab === 'tools' || tab === 'spares' || tab === 'battery' || tab === 'oca-glass' || tab === 'other-category') {
-        const stockParams = scopedParams(currentShop);
-        stockParams.set('page', '1');
-        stockParams.set('limit', '5000');
-        stockParams.set('includeSummary', 'true');
-        const [stockRes] = await Promise.all([
-          authedFetch(`/stock?${stockParams.toString()}`),
-          loadProductPage({ tab, page: 1, currentShop }),
-        ]);
-        const stockRows = getPaginatedRows(stockRes);
-        if (stockRows.length) {
-          setData((prev) => ({ ...prev, stock: stockRows }));
-        }
+        await loadProductPage({ tab, page: 1, currentShop });
       }
       if (tab === 'stock') {
-        await loadStockPage({
-          stockPage: stockPager.page,
-          currentShop,
-          filters: stockFilters,
-          search: stockFilters.search,
-        });
+        // Handled by dedicated useEffect on [active, selectedShop, deferredStockFilters, stockPager.page, stockPager.limit]
       }
       if (tab === 'brands') await loadBrandsPage(currentShop);
       if (tab === 'manufacturing-brands') await loadManufacturingBrandsPage(currentShop);
@@ -4622,7 +4649,7 @@ function App() {
   }, [active, selectedShop, session?.token, authReady, shopCountDependency]);
 
   useEffect(() => {
-    if (!session || !authReady || role === 'customer' || !['models', 'prices', 'tools', 'spares', 'battery', 'oca-glass', 'other-category'].includes(active)) return;
+    if (!session || !authReady || role === 'customer' || !['models', 'prices'].includes(active)) return;
     // Debounce search query by 200ms to eliminate redundant network roundtrips while typing
     const timer = setTimeout(() => {
       loadProductPage({ tab: active, page: productPager.page, search: activeProductSearch, currentShop: shopId });
@@ -9120,7 +9147,6 @@ function App() {
                 saving={saving}
                 items={toolsItems}
                 search={toolsSearch}
-                pager={productPager}
                 loading={productPageLoading}
                 onExportProducts={(exportItems) => exportExcel('tools', {}, exportItems || toolsItems)}
                 onSearchChange={(value) => { setProductPager((prev) => ({ ...prev, page: 1 })); setToolsSearch(value); }}
@@ -9150,7 +9176,6 @@ function App() {
                 saving={saving}
                 items={sparesItems}
                 search={sparesSearch}
-                pager={productPager}
                 loading={productPageLoading}
                 onExportProducts={(exportItems) => exportExcel('spares', {}, exportItems || sparesItems)}
                 onSearchChange={(value) => { setProductPager((prev) => ({ ...prev, page: 1 })); setSparesSearch(value); }}

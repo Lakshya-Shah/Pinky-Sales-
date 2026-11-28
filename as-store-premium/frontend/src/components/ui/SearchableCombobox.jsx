@@ -201,8 +201,20 @@ function SearchableCombobox({
     return matches;
   }, [normalizedOptions, deferredSearch, isOpen]);
 
-  // Render top 100 items to keep DOM responsive
-  const visibleOptions = useMemo(() => filteredOptions.slice(0, 100), [filteredOptions]);
+  // Find index of currently selected option in filteredOptions
+  const selectedIndexInFiltered = useMemo(() => {
+    if (value === '' || value === null || value === undefined) return -1;
+    return filteredOptions.findIndex((opt) => String(opt.id) === String(value));
+  }, [filteredOptions, value]);
+
+  // Render top 100 items (or up to selected item + 50 so selected item is always visible when reopening)
+  const visibleOptions = useMemo(() => {
+    if (filteredOptions.length <= 100) return filteredOptions;
+    if (selectedIndexInFiltered >= 100) {
+      return filteredOptions.slice(0, Math.min(filteredOptions.length, selectedIndexInFiltered + 50));
+    }
+    return filteredOptions.slice(0, 100);
+  }, [filteredOptions, selectedIndexInFiltered]);
 
   // Click outside listener
   useEffect(() => {
@@ -232,16 +244,25 @@ function SearchableCombobox({
     }
   }, [autoOpen, disabled]);
 
-  // Focus search input on open
+  // Focus search input and scroll to currently selected option on open
   useEffect(() => {
     if (isOpen) {
       setSearch('');
-      setHighlightedIndex(-1);
+      const initialIdx = value !== '' && value !== null && value !== undefined
+        ? normalizedOptions.findIndex((opt) => String(opt.id) === String(value))
+        : -1;
+      setHighlightedIndex(initialIdx);
       const timer = setTimeout(() => {
         if (searchInputRef.current) {
           searchInputRef.current.focus({ preventScroll: true });
         }
-      }, 50);
+        if (initialIdx >= 0 && listRef.current) {
+          const selectedEl = listRef.current.children[initialIdx];
+          if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+            selectedEl.scrollIntoView({ block: 'center' });
+          }
+        }
+      }, 60);
       return () => clearTimeout(timer);
     }
   }, [isOpen]);
@@ -585,9 +606,9 @@ function SearchableCombobox({
                       </div>
                     );
                   })}
-                  {filteredOptions.length > 100 && (
+                  {filteredOptions.length > visibleOptions.length && (
                     <div className="px-3 py-1.5 text-[10.5px] text-center font-bold text-slate-500 bg-slate-50 border-t border-slate-100 dark:bg-slate-800 dark:border-slate-700">
-                      Showing top 100 of {filteredOptions.length} results · Type to refine
+                      Showing top {visibleOptions.length} of {filteredOptions.length} results · Type to refine
                     </div>
                   )}
                 </>

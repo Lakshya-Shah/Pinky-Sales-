@@ -422,7 +422,9 @@ const getPriceVisibility = async () => {
     show_purchase_price_shopkeeper: settingEnabled(settings, 'show_purchase_price_shopkeeper', false),
   };
 };
-const productColumnsForRole = async (role, query = {}, user = null) => {
+const productColumnsForRole = async (role, query = {}, user = null, options = {}) => {
+  const { useJoinAgg = false } = options;
+  const isLite = String(query.lite || '').toLowerCase() === 'true';
   const base = ['id', 'name', 'short_name', 'full_model_list', 'brand', 'category', 'part_category', 'quality_variant', 'model', 'sale_price', 'retail_price', 'description', 'colours', 'image_url', 'image_urls', 'is_active', 'shop_id', 'branch_id', 'scope', 'updated_at'];
   let cols = [...base];
   if (role === 'superadmin') {
@@ -442,12 +444,9 @@ const productColumnsForRole = async (role, query = {}, user = null) => {
 
   const targetShopScope = (alias) => targetShopId ? `AND ${alias}.shop_id = ${Number(targetShopId)}` : `AND ${alias}.shop_id = (SELECT id FROM shops WHERE location_type = 'warehouse' LIMIT 1)`;
 
-  const stockSubquery = `, COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id ${targetShopScope('ib')}), 0) AS stock_quantity,
-    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id ${targetShopScope('ib')}), 0) AS available_stock,
-    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id ${targetShopScope('ib')}), 0) AS quantity,
-    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id), 0) AS total_stock,
-    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id AND ib.shop_id = (SELECT id FROM shops WHERE location_type = 'warehouse' LIMIT 1)), 0) AS warehouse_stock,
-    COALESCE((
+  const colourAndBatchSubqueries = isLite
+    ? `, '{}'::jsonb AS colour_stock, '[]'::jsonb AS supplier_batches`
+    : `, COALESCE((
       SELECT jsonb_object_agg(COALESCE(NULLIF(TRIM(ib_col.colour), ''), 'Standard'), ib_col.sub_qty)
       FROM (
         SELECT ib2.colour, SUM(ib2.quantity_remaining) AS sub_qty
@@ -474,7 +473,22 @@ const productColumnsForRole = async (role, query = {}, user = null) => {
       FROM inventory_batches ib_sup
       LEFT JOIN suppliers sup ON sup.id = ib_sup.supplier_id
       WHERE ib_sup.product_id = p.id ${targetShopScope('ib_sup')} AND ib_sup.quantity_remaining > 0
-    ), '[]'::jsonb) AS supplier_batches,
+    ), '[]'::jsonb) AS supplier_batches`;
+
+  const stockSubquery = useJoinAgg
+    ? `, COALESCE(ib_agg.shop_qty, 0) AS stock_quantity,
+    COALESCE(ib_agg.shop_qty, 0) AS available_stock,
+    COALESCE(ib_agg.shop_qty, 0) AS quantity,
+    COALESCE(ib_agg.total_qty, 0) AS total_stock,
+    COALESCE(ib_agg.warehouse_qty, 0) AS warehouse_stock
+    ${colourAndBatchSubqueries},
+    COALESCE(ib_agg.avg_cost_price, p.purchase_price, 0) AS avg_cost_price`
+    : `, COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id ${targetShopScope('ib')}), 0) AS stock_quantity,
+    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id ${targetShopScope('ib')}), 0) AS available_stock,
+    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id ${targetShopScope('ib')}), 0) AS quantity,
+    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id), 0) AS total_stock,
+    COALESCE((SELECT SUM(ib.quantity_remaining) FROM inventory_batches ib WHERE ib.product_id = p.id AND ib.shop_id = (SELECT id FROM shops WHERE location_type = 'warehouse' LIMIT 1)), 0) AS warehouse_stock
+    ${colourAndBatchSubqueries},
     COALESCE(
       (SELECT CASE 
         WHEN SUM(CASE WHEN ib_cost.quantity_remaining > 0 THEN ib_cost.quantity_remaining ELSE 0 END) > 0 
@@ -528,15 +542,20 @@ const getReferenceData = (user = null) => {
 };
 
 const getProductsForRole = async (role, query = {}, user = null) => {
-  const columns = await productColumnsForRole(role, query, user);
+  const columns = await productColumnsForRole(role, query, user, { useJoinAgg: true });
   const pagination = parsePagination(query, { defaultLimit: 50, force: true });
+  const requestedShopId = query.shop_id || query.shopId;
+  const userShopId = user && isShopStaffRole(user.role) ? Number(user.shop_id) : null;
+  const targetShopId = userShopId || (requestedShopId ? Number(requestedShopId) : null);
+  const warehouseRecord = await getWarehouse();
+  const warehouseShopId = warehouseRecord?.id ? Number(warehouseRecord.id) : null;
+  const effectiveAggShopId = targetShopId || warehouseShopId || 0;
+  const effectiveWarehouseAggId = warehouseShopId || 0;
   const params = [];
   const where = ['p.is_active = 1', 'p.name IS NOT NULL'];
 
   // Scope Isolation: Warehouse vs Branch
-  const requestedShopId = query.shop_id || query.shopId;
-  const userShopId = user && isShopStaffRole(user.role) ? Number(user.shop_id) : null;
-  const activeShopId = userShopId || (requestedShopId ? Number(requestedShopId) : null);
+  const activeShopId = targetShopId;
 
   let isWarehouseScope = false;
   if (!activeShopId) {
@@ -622,6 +641,20 @@ const getProductsForRole = async (role, query = {}, user = null) => {
               LEFT JOIN suppliers s ON s.id = p.supplier_id
               LEFT JOIN part_categories pc ON pc.id = p.part_category_id
               LEFT JOIN product_variants pv ON pv.id = p.product_variant_id
+              LEFT JOIN (
+                SELECT
+                  ib.product_id,
+                  COALESCE(SUM(CASE WHEN ib.shop_id = ${effectiveAggShopId} THEN ib.quantity_remaining ELSE 0 END), 0) AS shop_qty,
+                  COALESCE(SUM(ib.quantity_remaining), 0) AS total_qty,
+                  COALESCE(SUM(CASE WHEN ib.shop_id = ${effectiveWarehouseAggId} THEN ib.quantity_remaining ELSE 0 END), 0) AS warehouse_qty,
+                  CASE
+                    WHEN SUM(CASE WHEN ib.shop_id = ${effectiveAggShopId} AND ib.quantity_remaining > 0 THEN ib.quantity_remaining ELSE 0 END) > 0
+                    THEN ROUND(SUM(CASE WHEN ib.shop_id = ${effectiveAggShopId} AND ib.quantity_remaining > 0 THEN COALESCE(ib.purchase_price, 0) * ib.quantity_remaining ELSE 0 END)::numeric / SUM(CASE WHEN ib.shop_id = ${effectiveAggShopId} AND ib.quantity_remaining > 0 THEN ib.quantity_remaining ELSE 0 END)::numeric, 2)
+                    ELSE AVG(CASE WHEN ib.purchase_price > 0 THEN ib.purchase_price ELSE NULL END)
+                  END AS avg_cost_price
+                FROM inventory_batches ib
+                GROUP BY ib.product_id
+              ) ib_agg ON ib_agg.product_id = p.id
               WHERE ${whereSql} ORDER BY p.brand, COALESCE(p.short_name, p.name)`,
     countSql: `SELECT COUNT(*) AS total FROM products p 
                LEFT JOIN brands b ON b.id = p.company_brand_id
@@ -3567,7 +3600,7 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
       orderBy = 'MAX(ib.received_date) DESC, MAX(ib.id) DESC';
     }
 
-    const rows = await runPaginatedList({
+    const listPromise = runPaginatedList({
       dataSql: `
       SELECT MIN(ib.id) AS id, ib.shop_id, sh.name AS shop_name, sh.location_type, p.id AS product_id, p.name, p.short_name, p.full_model_list,
         p.brand, COALESCE(p.part_category, p.category, 'Display') AS category, COALESCE(p.part_category, p.category, 'Display') AS part_category,
@@ -3597,7 +3630,9 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
       totalKey: 'totalStockItems',
     });
     if (req.query.includeSummary === 'true') {
-      const summaryRows = await allRecords(`
+      const [rows, summaryRows] = await Promise.all([
+        listPromise,
+        allRecords(`
         SELECT category,
           COUNT(*) AS stock_rows,
           COUNT(DISTINCT product_id) AS products,
@@ -3616,7 +3651,8 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
         ) stock_summary
         GROUP BY category
         ORDER BY category
-      `, params);
+      `, params),
+      ]);
       const totals = summaryRows.reduce((acc, row) => ({
         products: acc.products + Number(row.products || 0),
         stock_rows: acc.stock_rows + Number(row.stock_rows || 0),
@@ -3643,6 +3679,7 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
         },
       });
     }
+    const rows = await listPromise;
     return res.json(rows);
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message || 'Unable to load stock.' });
