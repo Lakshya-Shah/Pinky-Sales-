@@ -391,7 +391,7 @@ const combineLowStockAlerts = (items = []) => {
 const combineStockRows = (items = []) => {
   const combined = new Map();
   items.forEach((item) => {
-    const key = `${item.shop_id || ''}::${normalizedText(productName(item))}`;
+    const key = `${item.shop_id ?? ''}::${item.product_id ?? item.id}`;
     const existing = combined.get(key);
     if (!existing) {
       combined.set(key, {
@@ -419,6 +419,12 @@ const combineStockRows = (items = []) => {
     existing.product_ids.push(String(item.product_id));
   });
   return [...combined.values()];
+};
+const readStockStatus = (params) => {
+  const status = (params.get('filter') || params.get('status') || '').trim().toLowerCase();
+  if (['low_stock', 'low', 'warning'].includes(status)) return 'low_stock';
+  if (['out_of_stock', 'no_stock', 'out'].includes(status)) return 'out_of_stock';
+  return ['in_stock', 'recently_added'].includes(status) ? status : '';
 };
 const groupPendingPayments = (rows = []) => {
   if (rows.every((row) => Array.isArray(row.items))) return rows;
@@ -2954,7 +2960,20 @@ function App() {
   });
   const [stockConstraintError, setStockConstraintError] = useState(null);
   const [catalogFilters, setCatalogFilters] = useState({ search: '', brand: '', category: '', colour: '', shopId: '' });
-  const [stockFilters, setStockFilters] = useState({ search: '', brand: '', category: '', colour: '', status: '', shopkeeperId: '', ownership: '' });
+  const [stockFilters, setStockFilters] = useState(() => {
+    const params = typeof window !== 'undefined' && window.location.pathname.endsWith('/stock')
+      ? new URLSearchParams(window.location.search)
+      : new URLSearchParams();
+    return {
+      search: params.get('search') || '',
+      brand: params.get('brand') || '',
+      category: params.get('category') || '',
+      colour: params.get('colour') || '',
+      status: readStockStatus(params),
+      shopkeeperId: '',
+      ownership: params.get('ownership') || '',
+    };
+  });
   const [brandSearch, setBrandSearch] = useState('');
   const [selectedBrand, setSelectedBrand] = useState('');
   const [brandProducts, setBrandProducts] = useState([]);
@@ -3137,7 +3156,7 @@ function App() {
       await Promise.all([
         loadCore(),
         loadProductPage({ tab: ['tools', 'spares', 'battery', 'oca-glass', 'other-category'].includes(active) ? active : 'prices', page: 1 }),
-        active === 'stock' ? loadTab('stock', shopId) : Promise.resolve(),
+        refreshStockAfterSaveRef.current?.({ reveal: !createdProduct.already_exists }),
       ]);
     } catch (err) {
       console.warn('[handleToolSpareSuccess reload error]', err);
@@ -3304,6 +3323,7 @@ function App() {
   });
   const globalSearchBlurRef = useRef(null);
   const stockLoadSequenceRef = useRef(0);
+  const refreshStockAfterSaveRef = useRef(null);
   const productLoadSequenceRef = useRef(0);
   const pageLoadSequences = useRef({ customers: 0, sales: 0, pending: 0 });
   const notifyDataChangeRef = useRef(null);
@@ -3923,15 +3943,15 @@ function App() {
       stockParams.set('limit', String(stockPager.limit || 25));
       stockParams.set('includeSummary', 'true');
       const [stockResponse, shopkeepers] = await Promise.all([
-        authedFetch(`/stock?${stockParams.toString()}`),
-        role === 'superadmin' && !data.shopkeepers.length ? authedFetch('/shopkeepers') : Promise.resolve(data.shopkeepers),
+        authedFetch(`/stock?${stockParams.toString()}`, { cache: 'no-store' }),
+        role === 'superadmin' && !data.shopkeepers.length ? authedFetch('/shopkeepers').catch(() => null) : Promise.resolve(null),
       ]);
       if (requestId !== stockLoadSequenceRef.current) return;
       const stockRows = getPaginatedRows(stockResponse);
       setData((prev) => ({
         ...prev,
         stock: stockRows,
-        shopkeepers,
+        shopkeepers: shopkeepers ?? prev.shopkeepers,
         stockSummary: stockResponse?.summary
           ? { ...stockResponse.summary, loaded: true }
           : prev.stockSummary,
@@ -3945,6 +3965,23 @@ function App() {
         setPageLoading((prev) => ({ ...prev, stock: false }));
       }
     }
+  };
+
+  refreshStockAfterSaveRef.current = ({ reveal = false } = {}) => {
+    if (active !== 'stock') return;
+    const canShowNewest = reveal && Object.entries(stockFilters).every(
+      ([key, value]) => !value || (key === 'status' && value === 'recently_added')
+    );
+    if (!canShowNewest) return loadStockPage({ filters: stockFilters });
+
+    const newestFilters = stockFilters.status === 'recently_added'
+      ? stockFilters
+      : { ...stockFilters, status: 'recently_added' };
+    setStockFilters(newestFilters);
+    setStockPager((prev) => prev.page === 1 ? prev : { ...prev, page: 1 });
+
+    // Re-selecting the current filters and page does not trigger the page effect.
+    return loadStockPage({ stockPage: 1, filters: newestFilters });
   };
 
   const loadBrandProducts = async (brand, currentShop = shopId) => {
@@ -4752,16 +4789,9 @@ function App() {
     const l = Math.max(Number(urlParams.get('limit')) || 25, 1);
     setStockPager((prev) => (prev.page === p && prev.limit === l ? prev : { ...prev, page: p, limit: l }));
 
-    const filter = urlParams.get('filter') || urlParams.get('status');
-    if (filter) {
-      const normalized = filter.toLowerCase().trim();
-      if (normalized === 'low_stock' || normalized === 'low' || normalized === 'warning') {
-        setStockFilters((prev) => (prev.status === 'low_stock' ? prev : { ...prev, status: 'low_stock' }));
-      } else if (normalized === 'out_of_stock' || normalized === 'no_stock' || normalized === 'out') {
-        setStockFilters((prev) => (prev.status === 'out_of_stock' ? prev : { ...prev, status: 'out_of_stock' }));
-      } else if (normalized === 'in_stock') {
-        setStockFilters((prev) => (prev.status === 'in_stock' ? prev : { ...prev, status: 'in_stock' }));
-      }
+    const status = readStockStatus(urlParams);
+    if (status) {
+      setStockFilters((prev) => (prev.status === status ? prev : { ...prev, status }));
     }
     const searchVal = urlParams.get('search');
     if (searchVal) {
@@ -4806,8 +4836,8 @@ function App() {
         const p = Math.max(Number(urlParams.get('page')) || 1, 1);
         const l = Math.max(Number(urlParams.get('limit')) || 25, 1);
         setStockPager((prev) => (prev.page === p && prev.limit === l ? prev : { ...prev, page: p, limit: l }));
-        const filter = urlParams.get('filter') || urlParams.get('status');
-        if (filter) setStockFilters((prev) => (prev.status === filter ? prev : { ...prev, status: filter }));
+        const status = readStockStatus(urlParams);
+        setStockFilters((prev) => (prev.status === status ? prev : { ...prev, status }));
         const s = urlParams.get('search');
         if (s !== null) setStockFilters((prev) => (prev.search === s ? prev : { ...prev, search: s }));
       }
@@ -4848,11 +4878,6 @@ function App() {
     if (active !== 'payments') return;
     setPendingPager((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
   }, [deferredPendingFilters]);
-
-  useEffect(() => {
-    if (active !== 'stock') return;
-    setStockPager((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
-  }, [deferredStockFilters]);
 
   useEffect(() => {
     if (!session || !authReady || role === 'customer' || active !== 'stock') return;
@@ -6463,16 +6488,10 @@ function App() {
         showToast(editingProductId ? 'Product prices and details updated' : openingStock > 0 ? 'Product added with opening stock' : 'Product added successfully');
       }
 
-      const revealNewProduct = active === 'stock' && !editingProductId && !created?.already_exists
-        && Object.entries(stockFilters).every(([key, value]) => !value || (key === 'status' && value === 'recently_added'));
-      if (revealNewProduct) {
-        setStockFilters((prev) => prev.status === 'recently_added' ? prev : { ...prev, status: 'recently_added' });
-        setStockPager((prev) => prev.page === 1 ? prev : { ...prev, page: 1 });
-      }
       await Promise.all([
         loadCore(),
         loadProductPage({ tab: active === 'models' || active === 'prices' ? active : 'models', page: 1 }),
-        active === 'stock' && !revealNewProduct ? loadTab('stock', shopId) : Promise.resolve(),
+        refreshStockAfterSaveRef.current?.({ reveal: !editingProductId && !created?.already_exists }),
       ]);
     } catch (error) {
       showToast(error.message || 'Unable to add product right now');

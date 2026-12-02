@@ -3601,9 +3601,9 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
     `;
     const params = whereParams;
     
-    let orderBy = 'p.brand, COALESCE(p.short_name, p.name)';
+    let orderBy = 'p.brand, COALESCE(p.short_name, p.name), p.id, ib.shop_id';
     if (req.query.status === 'recently_added') {
-      orderBy = 'MAX(ib.received_date) DESC, MAX(ib.id) DESC';
+      orderBy = 'p.id DESC, ib.shop_id';
     }
 
     const listPromise = runPaginatedList({
