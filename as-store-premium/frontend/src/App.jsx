@@ -3305,6 +3305,8 @@ function App() {
   const globalSearchBlurRef = useRef(null);
   const stockLoadSequenceRef = useRef(0);
   const productLoadSequenceRef = useRef(0);
+  const pageLoadSequences = useRef({ customers: 0, sales: 0, pending: 0 });
+  const notifyDataChangeRef = useRef(null);
 
   // Reset to Light Mode on mount
   useEffect(() => {
@@ -3655,7 +3657,13 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  const authedFetch = (path, options = {}) => api(path, options, token);
+  const authedFetch = useCallback(async (path, options = {}) => {
+    const result = await api(path, options, token);
+    if (result?.success !== false && /^(POST|PUT|PATCH|DELETE)$/i.test(options.method || '')) {
+      notifyDataChangeRef.current?.(token);
+    }
+    return result;
+  }, [token]);
   const showToast = (message, tone = inferToastTone(message)) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     const cleanMessage = typeof message === 'object' && message !== null
@@ -3904,10 +3912,11 @@ function App() {
     currentShop = shopId,
     filters = stockFilters,
     search = '',
+    background = false,
   } = {}) => {
     if (!token || role === 'customer') return;
     const requestId = ++stockLoadSequenceRef.current;
-    setPageLoading((prev) => ({ ...prev, stock: true }));
+    if (!background) setPageLoading((prev) => ({ ...prev, stock: true }));
     try {
       const stockParams = applyStockQueryParams(scopedParams(currentShop), filters, search);
       stockParams.set('page', String(stockPage));
@@ -3930,7 +3939,7 @@ function App() {
       updatePagerFromResponse(setStockPager, stockResponse, stockPage, stockRows, ['totalStockItems']);
     } catch (error) {
       if (requestId !== stockLoadSequenceRef.current) return;
-      handleLoadError(error, 'Unable to load stock right now.');
+      if (!background || !stockPager.loaded || isSessionError(error)) handleLoadError(error, 'Unable to load stock right now.');
     } finally {
       if (requestId === stockLoadSequenceRef.current) {
         setPageLoading((prev) => ({ ...prev, stock: false }));
@@ -3998,9 +4007,10 @@ function App() {
     setActivePage('stock');
   };
 
-  const loadCustomersPage = async ({ page = customerPager.page, currentShop = shopId, filters = customerFilters } = {}) => {
+  const loadCustomersPage = async ({ page = customerPager.page, currentShop = shopId, filters = customerFilters, background = false } = {}) => {
     if (!token || role === 'customer') return;
-    setPageLoading((prev) => ({ ...prev, customers: true }));
+    const requestId = ++pageLoadSequences.current.customers;
+    if (!background) setPageLoading((prev) => ({ ...prev, customers: true }));
     try {
       const hasSearch = Boolean(filters?.search?.trim() || filters?.status);
       if (hideCustomers && !hasSearch) {
@@ -4020,6 +4030,7 @@ function App() {
         authedFetch(`/customers?${params.toString()}`),
         authedFetch(`/sales/customers?${salesCustParams.toString()}`).catch(() => null)
       ]);
+      if (requestId !== pageLoadSequences.current.customers) return;
       const rows = getPaginatedRows(response);
       const salesCustRows = salesCustResponse ? getPaginatedRows(salesCustResponse) : [];
       const salesCustMap = new Map();
@@ -4051,15 +4062,18 @@ function App() {
       setData((prev) => ({ ...prev, customers: enrichedRows }));
       updatePagerFromResponse(setCustomerPager, response, page, enrichedRows, ['totalCustomers']);
     } catch (error) {
-      handleLoadError(error, 'Unable to load customers right now.');
+      if (requestId === pageLoadSequences.current.customers && (!background || !customerPager.loaded || isSessionError(error))) {
+        handleLoadError(error, 'Unable to load customers right now.');
+      }
     } finally {
-      setPageLoading((prev) => ({ ...prev, customers: false }));
+      if (requestId === pageLoadSequences.current.customers) setPageLoading((prev) => ({ ...prev, customers: false }));
     }
   };
 
-  const loadSalesPage = async ({ page = salesPager.page, currentShop = shopId, filters = salesFilters } = {}) => {
+  const loadSalesPage = async ({ page = salesPager.page, currentShop = shopId, filters = salesFilters, background = false } = {}) => {
     if (!token || role === 'customer') return;
-    setPageLoading((prev) => ({ ...prev, sales: true }));
+    const requestId = ++pageLoadSequences.current.sales;
+    if (!background) setPageLoading((prev) => ({ ...prev, sales: true }));
     try {
       const hasSearch = Boolean(filters?.search?.trim() || filters?.date);
       const saleLocation = currentShop || (role === 'shopkeeper' ? session?.shop_id : '');
@@ -4078,6 +4092,7 @@ function App() {
           authedFetch(`/customers?${dependencyParams.toString()}`),
           authedFetch(`/products?limit=5000`),
         ]);
+        if (requestId !== pageLoadSequences.current.sales) return;
         const prodRows = getPaginatedRows(productsResponse);
         setData((prev) => ({
           ...prev,
@@ -4097,6 +4112,7 @@ function App() {
         authedFetch(`/sales?${params.toString()}`),
         authedFetch(`/products?limit=5000`),
       ]);
+      if (requestId !== pageLoadSequences.current.sales) return;
       const salesRows = getPaginatedRows(salesResponse);
       const prodRows = getPaginatedRows(productsResponse);
       setData((prev) => ({
@@ -4108,15 +4124,18 @@ function App() {
       }));
       updatePagerFromResponse(setSalesPager, salesResponse, page, salesRows, ['totalSales']);
     } catch (error) {
-      handleLoadError(error, 'Unable to load sales right now.');
+      if (requestId === pageLoadSequences.current.sales && (!background || !salesPager.loaded || isSessionError(error))) {
+        handleLoadError(error, 'Unable to load sales right now.');
+      }
     } finally {
-      setPageLoading((prev) => ({ ...prev, sales: false }));
+      if (requestId === pageLoadSequences.current.sales) setPageLoading((prev) => ({ ...prev, sales: false }));
     }
   };
 
-  const loadPendingPage = async ({ page = pendingPager.page, currentShop = shopId, filters = pendingFilters } = {}) => {
+  const loadPendingPage = async ({ page = pendingPager.page, currentShop = shopId, filters = pendingFilters, background = false } = {}) => {
     if (!token || role === 'customer') return;
-    setPageLoading((prev) => ({ ...prev, pending: true }));
+    const requestId = ++pageLoadSequences.current.pending;
+    if (!background) setPageLoading((prev) => ({ ...prev, pending: true }));
     try {
       const hasSearch = Boolean(filters?.search?.trim() || filters?.date);
       if (hidePending && !hasSearch) {
@@ -4129,6 +4148,7 @@ function App() {
       if (filters?.search?.trim()) params.set('search', filters.search.trim());
       if (filters?.date) params.set('date', filters.date);
       const response = await authedFetch(`/pending-payments?${params.toString()}`);
+      if (requestId !== pageLoadSequences.current.pending) return;
       const rows = getPaginatedRows(response);
       setData((prev) => ({ 
         ...prev, 
@@ -4137,9 +4157,11 @@ function App() {
       }));
       updatePagerFromResponse(setPendingPager, response, page, rows, ['totalPendingCustomers']);
     } catch (error) {
-      handleLoadError(error, 'Unable to load pending payments right now.');
+      if (requestId === pageLoadSequences.current.pending && (!background || !pendingPager.loaded || isSessionError(error))) {
+        handleLoadError(error, 'Unable to load pending payments right now.');
+      }
     } finally {
-      setPageLoading((prev) => ({ ...prev, pending: false }));
+      if (requestId === pageLoadSequences.current.pending) setPageLoading((prev) => ({ ...prev, pending: false }));
     }
   };
 
@@ -4320,7 +4342,7 @@ function App() {
               shop.warehouse_bills_pending = Number(bestCust.pending_balance ?? bestCust.pending_due ?? bestCust.pending ?? 0);
               shop.warehouse_bills_total = Number(bestCust.total_purchases_amount || 0);
 
-              authedFetch(`/shops/${shop.id}`, {
+              api(`/shops/${shop.id}`, {
                 method: 'PUT',
                 body: JSON.stringify({
                   name: shop.name,
@@ -4329,7 +4351,7 @@ function App() {
                   phone: shop.phone,
                   customer_id: bestCust.id,
                 })
-              }).catch(() => {});
+              }, token).catch(() => {});
 
               const hasBills = allBills.some(b => String(b.customer_id) === String(bestCust.id));
               if (!hasBills) {
@@ -4378,7 +4400,9 @@ function App() {
         await loadProductPage({ tab, page: 1, currentShop });
       }
       if (tab === 'stock') {
-        // Handled by dedicated useEffect on [active, selectedShop, deferredStockFilters, stockPager.page, stockPager.limit]
+        if (active === 'stock') {
+          await loadStockPage({ currentShop, filters: deferredStockFilters, background: true });
+        }
       }
       if (tab === 'brands') await loadBrandsPage(currentShop);
       if (tab === 'manufacturing-brands') await loadManufacturingBrandsPage(currentShop);
@@ -4399,7 +4423,7 @@ function App() {
         const prodRows = Array.isArray(productsResponse) ? productsResponse : (productsResponse?.data || []);
         setData((prev) => ({
           ...prev,
-          stock: stockRows.length ? stockRows : prev.stock,
+          stock: stockRows,
           products: prodRows.length ? prodRows : prev.products,
           productResults: prodRows.length ? prodRows : prev.productResults,
         }));
@@ -4645,7 +4669,7 @@ function App() {
   }, [session?.token, authReady]);
 
   useEffect(() => {
-    if (session && authReady) loadTab(active, shopId);
+    if (session && authReady && active !== 'stock') loadTab(active, shopId);
   }, [active, selectedShop, session?.token, authReady, shopCountDependency]);
 
   useEffect(() => {
@@ -4885,72 +4909,86 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Realtime Live Sync ref callback & effect
-  const realtimeRefreshRef = useRef();
-  realtimeRefreshRef.current = (change) => {
-    const table = change?.table;
-    // Always refresh active tab
-    loadTab(active, shopId);
-
-    // Refresh specific pagers / views based on table that changed
-    if (['sales', 'payments', 'payment_allocations'].includes(table)) {
-      if (active === 'sales') loadSalesPage({ page: salesPager.page, filters: deferredSalesFilters });
-      if (active === 'payments') loadPendingPage({ page: pendingPager.page, filters: deferredPendingFilters });
-      if (active === 'customers') loadCustomersPage({ page: customerPager.page, filters: deferredCustomerFilters });
-
-      // If Customer Drawer is currently open, live-refresh customer sales and balances
-      if (selectedPaymentCustomer) {
-        const custId = selectedPaymentCustomer.customer_id || selectedPaymentCustomer.id;
-        if (custId) {
-          authedFetch(`/sales/customer/${custId}`).then((res) => {
-            if (res && res.sales) {
-              setSelectedPaymentCustomer((prev) => {
-                if (!prev || (Number(prev.customer_id || prev.id) !== Number(custId))) return prev;
-                return {
-                  ...prev,
-                  items: res.sales,
-                  total_amount: res.summary?.total_amount ?? prev.total_amount,
-                  paid_amount: res.summary?.paid_amount ?? prev.paid_amount,
-                  pending_amount: res.summary?.pending_amount ?? prev.pending_amount,
-                  opening_balance: res.summary?.opening_balance ?? prev.opening_balance,
-                  settled_opening_balance: res.summary?.settled_opening_balance ?? prev.settled_opening_balance,
-                  remaining_opening_balance: res.summary?.remaining_opening_balance ?? prev.remaining_opening_balance,
-                  advance_balance: res.summary?.advance_balance ?? prev.advance_balance,
-                  current_balance: res.summary?.current_balance ?? prev.current_balance,
-                };
-              });
-            }
-          }).catch(() => {});
-        }
+  const refreshWorkspaceRef = useRef(null);
+  refreshWorkspaceRef.current = (activeScreenOnly) => {
+    const background = true;
+    if (active === 'stock') loadStockPage({ filters: deferredStockFilters, background });
+    else if (active === 'sales') loadSalesPage({ filters: deferredSalesFilters, background });
+    else if (active === 'payments') {
+      if (!hidePending || deferredPendingFilters.search?.trim() || deferredPendingFilters.date) {
+        loadPendingPage({ filters: deferredPendingFilters, background });
       }
-    }
-
-    if (['stock', 'inventory_batches', 'products'].includes(table)) {
-      if (active === 'stock') {
-        loadStockPage({ page: stockPager.page, limit: stockPager.limit, filters: deferredStockFilters, currentShop: shopId });
+    } else if (active === 'customers') {
+      if (!hideCustomers || deferredCustomerFilters.search?.trim() || deferredCustomerFilters.status) {
+        loadCustomersPage({ filters: deferredCustomerFilters, background });
       }
+    } else if (!activeScreenOnly) {
+      if (active === 'models' || active === 'prices') loadProductPage();
+      else loadTab(active, shopId);
+      if (active === 'ledger') window.dispatchEvent(new Event('party-ledger-refresh'));
     }
 
-    if (table === 'customers') {
-      if (active === 'customers') loadCustomersPage({ page: customerPager.page, filters: deferredCustomerFilters });
-      if (active === 'payments') loadPendingPage({ page: pendingPager.page, filters: deferredPendingFilters });
-    }
+    const custId = selectedPaymentCustomer?.customer_id || selectedPaymentCustomer?.id;
+    if (!custId) return;
+    authedFetch(`/sales/customer/${custId}`).then((res) => {
+      if (!res?.sales) return;
+      setSelectedPaymentCustomer((prev) => {
+        if (!prev || Number(prev.customer_id || prev.id) !== Number(custId)) return prev;
+        return {
+          ...prev,
+          items: res.sales,
+          total_amount: res.summary?.total_amount ?? prev.total_amount,
+          paid_amount: res.summary?.paid_amount ?? prev.paid_amount,
+          pending_amount: res.summary?.pending_amount ?? prev.pending_amount,
+          opening_balance: res.summary?.opening_balance ?? prev.opening_balance,
+          settled_opening_balance: res.summary?.settled_opening_balance ?? prev.settled_opening_balance,
+          remaining_opening_balance: res.summary?.remaining_opening_balance ?? prev.remaining_opening_balance,
+          advance_balance: res.summary?.advance_balance ?? prev.advance_balance,
+          current_balance: res.summary?.current_balance ?? prev.current_balance,
+        };
+      });
+    }).catch(() => {});
   };
 
   useEffect(() => {
-    if (!session || !authReady) return;
+    if (!token || !authReady || role === 'customer') return;
+    let refreshTimer;
+    const queueRefresh = () => {
+      if (refreshTimer !== undefined) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined;
+        refreshWorkspaceRef.current?.(false);
+      }, 150);
+    };
+    // Only send an invalidation signal. Each tab fetches using its own session.
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pinky-sales-data-changed') : null;
+    channel?.addEventListener('message', queueRefresh);
+    notifyDataChangeRef.current = (requestToken) => {
+      if (requestToken !== token) return;
+      queueRefresh();
+      channel?.postMessage('refresh');
+    };
+    const refreshVisibleScreen = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) refreshWorkspaceRef.current?.(true);
+    };
+    document.addEventListener('visibilitychange', refreshVisibleScreen);
+    window.addEventListener('online', refreshVisibleScreen);
+    // Catch missed database events while a main transaction list is open.
+    const recoveryTimer = window.setInterval(refreshVisibleScreen, 60000);
     const cleanup = initRealtimeSubscription(
-      (change) => {
-        if (realtimeRefreshRef.current) realtimeRefreshRef.current(change);
-      },
-      (status) => {
-        setRealtimeStatus(status);
-      }
+      queueRefresh,
+      setRealtimeStatus
     );
     return () => {
-      if (cleanup) cleanup();
+      notifyDataChangeRef.current = null;
+      window.clearTimeout(refreshTimer);
+      window.clearInterval(recoveryTimer);
+      document.removeEventListener('visibilitychange', refreshVisibleScreen);
+      window.removeEventListener('online', refreshVisibleScreen);
+      channel?.close();
+      cleanup();
     };
-  }, [session?.token, authReady]);
+  }, [token, authReady, role]);
 
   const login = (nextSession) => {
     const normalizedSession = normalizeSession(nextSession);
@@ -6424,13 +6462,17 @@ function App() {
       } else {
         showToast(editingProductId ? 'Product prices and details updated' : openingStock > 0 ? 'Product added with opening stock' : 'Product added successfully');
       }
-      
-      const refData = await api('/reference-data');
-      setData((prev) => ({ ...prev, reference: cleanReferenceData(refData) }));
+
+      const revealNewProduct = active === 'stock' && !editingProductId && !created?.already_exists
+        && Object.entries(stockFilters).every(([key, value]) => !value || (key === 'status' && value === 'recently_added'));
+      if (revealNewProduct) {
+        setStockFilters((prev) => prev.status === 'recently_added' ? prev : { ...prev, status: 'recently_added' });
+        setStockPager((prev) => prev.page === 1 ? prev : { ...prev, page: 1 });
+      }
       await Promise.all([
         loadCore(),
         loadProductPage({ tab: active === 'models' || active === 'prices' ? active : 'models', page: 1 }),
-        active === 'stock' ? loadTab('stock', shopId) : Promise.resolve(),
+        active === 'stock' && !revealNewProduct ? loadTab('stock', shopId) : Promise.resolve(),
       ]);
     } catch (error) {
       showToast(error.message || 'Unable to add product right now');

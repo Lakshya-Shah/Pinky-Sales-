@@ -67,7 +67,11 @@ export function initRealtimeSubscription(onDataChange, onStatusChange) {
   async function setup() {
     if (onStatusChange) onStatusChange('connecting');
     const client = await getSupabaseClient();
-    if (!client || !active) return;
+    if (!active) return;
+    if (!client) {
+      onStatusChange?.('disconnected');
+      return;
+    }
 
     try {
       channel = client.channel('pinky-sales-realtime-channel');
@@ -82,8 +86,6 @@ export function initRealtimeSubscription(onDataChange, onStatusChange) {
 
           // Only trigger for Pinky Sales business tables
           if (!tablesToListen.includes(table)) return;
-
-          console.log(`[Realtime Sync] ⚡ Change detected on '${table}' (${payload.eventType}):`, payload);
 
           // Debounce 350ms to bundle multi-row transactions into a single refresh
           if (debounceTimer) clearTimeout(debounceTimer);
@@ -106,7 +108,7 @@ export function initRealtimeSubscription(onDataChange, onStatusChange) {
         if (onStatusChange) {
           if (status === 'SUBSCRIBED') {
             onStatusChange('connected');
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             onStatusChange('disconnected');
           } else {
             onStatusChange('connecting');

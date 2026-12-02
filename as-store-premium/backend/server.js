@@ -2844,6 +2844,10 @@ app.post(['/api/products', '/products'], authenticateToken, requireShopStaff, as
       manufacturing_brand_id, supplier_id, part_category, quality_variant,
       image_url, image_urls
     } = req.body;
+    const openingStockNum = Number(req.body.opening_stock ?? 0);
+    if (!Number.isInteger(openingStockNum) || openingStockNum < 0) {
+      return res.status(400).json({ success: false, error: 'Opening stock must be a non-negative whole number.' });
+    }
     let compatibilityModels = String(full_model_list || name || '').trim();
     let displayName = String(short_name || '').trim();
     const cleanModel = String(
@@ -2951,7 +2955,6 @@ app.post(['/api/products', '/products'], authenticateToken, requireShopStaff, as
         [creatorShopId, companyBrandId, cleanModel, effectivePartCategoryId, effectiveProductVariantId, effectiveMfgBrandId, effectiveSupplierId]
       );
       if (duplicateCombination) {
-        const openingStockNum = req.body.opening_stock !== undefined && req.body.opening_stock !== '' && req.body.opening_stock !== null ? Number(req.body.opening_stock) : 0;
         const shops = await allRecords('SELECT id, location_type FROM shops ORDER BY id ASC');
         const warehouseShop = shops.find(s => s.location_type === 'warehouse');
         const defaultShopId = warehouseShop ? Number(warehouseShop.id) : (shops[0]?.id ? Number(shops[0].id) : null);
@@ -3035,7 +3038,6 @@ app.post(['/api/products', '/products'], authenticateToken, requireShopStaff, as
           ]
         );
 
-        const openingStockNum = req.body.opening_stock !== undefined && req.body.opening_stock !== '' && req.body.opening_stock !== null ? Number(req.body.opening_stock) : 0;
         const shops = await allRecords('SELECT id, location_type FROM shops ORDER BY id ASC');
         const warehouseShop = shops.find(s => s.location_type === 'warehouse');
         const defaultShopId = warehouseShop ? Number(warehouseShop.id) : (shops[0]?.id ? Number(shops[0].id) : null);
@@ -3044,7 +3046,10 @@ app.post(['/api/products', '/products'], authenticateToken, requireShopStaff, as
           const qty = (shop.id === targetShopId || String(shop.id) === String(targetShopId)) ? openingStockNum : 0;
           await runQuery('INSERT INTO stock (shop_id, product_id, quantity) VALUES (?, ?, ?) ON CONFLICT(shop_id, product_id) DO UPDATE SET quantity = EXCLUDED.quantity', [shop.id, inactiveProduct.id, qty]);
         }
-        if (targetShopId && openingStockNum > 0) {
+          const existingBatch = targetShopId && openingStockNum === 0
+            ? await getRecord('SELECT id FROM inventory_batches WHERE shop_id = ? AND product_id = ? LIMIT 1', [targetShopId, inactiveProduct.id])
+            : null;
+          if (targetShopId && (openingStockNum > 0 || !existingBatch)) {
           await runQuery(`
             INSERT INTO inventory_batches (
               shop_id, product_id, assigned_user_id, purchase_price, wholesale_price, official_price, retail_price,
@@ -3057,6 +3062,7 @@ app.post(['/api/products', '/products'], authenticateToken, requireShopStaff, as
             effectiveMfgBrandId, effectiveSupplierId
           ]);
         }
+        invalidateCache('reference-data', 'catalog', 'products');
         await audit(req, 'Restored soft-deleted product and updated details', 'product', inactiveProduct.id, `${displayName} at ${officialPriceNum}`);
         return res.status(200).json({ id: inactiveProduct.id, name: compatibilityModels, short_name: displayName, full_model_list: compatibilityModels, restored: true });
       }
@@ -3079,7 +3085,6 @@ app.post(['/api/products', '/products'], authenticateToken, requireShopStaff, as
     );
 
     const productId = result.id;
-    const openingStockNum = req.body.opening_stock !== undefined && req.body.opening_stock !== '' && req.body.opening_stock !== null ? Number(req.body.opening_stock) : 0;
     const shops = await allRecords('SELECT id, location_type FROM shops ORDER BY id ASC');
     const warehouseShop = shops.find(s => s.location_type === 'warehouse');
     const defaultShopId = warehouseShop ? Number(warehouseShop.id) : (shops[0]?.id ? Number(shops[0].id) : null);
@@ -3088,7 +3093,8 @@ app.post(['/api/products', '/products'], authenticateToken, requireShopStaff, as
       const qty = (shop.id === targetShopId || String(shop.id) === String(targetShopId)) ? openingStockNum : 0;
       await runQuery('INSERT INTO stock (shop_id, product_id, quantity) VALUES (?, ?, ?) ON CONFLICT(shop_id, product_id) DO UPDATE SET quantity = EXCLUDED.quantity', [shop.id, productId, qty]);
     }
-    if (targetShopId && openingStockNum > 0) {
+    // Stock lists are batch-backed, including products initialized at zero.
+    if (targetShopId) {
       await runQuery(`
         INSERT INTO inventory_batches (
           shop_id, product_id, assigned_user_id, purchase_price, wholesale_price, official_price, retail_price,
