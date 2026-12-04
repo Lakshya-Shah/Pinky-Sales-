@@ -656,23 +656,10 @@ export default function StockPage({
     return stockWithOwnership.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   }, [stockWithOwnership]);
 
-  const healthyStockCount = useMemo(() => {
-    return stockWithOwnership.filter(item => {
-      const threshold = (data.shops.find(s => s.id === item.shop_id)?.low_stock_threshold || 4);
-      return Number(item.quantity || 0) > threshold;
-    }).length;
-  }, [stockWithOwnership, data.shops]);
-
-  const lowStockCount = useMemo(() => {
-    return stockWithOwnership.filter(item => {
-      const threshold = (data.shops.find(s => s.id === item.shop_id)?.low_stock_threshold || 4);
-      return item.quantity > 0 && item.quantity <= threshold;
-    }).length;
-  }, [stockWithOwnership, data.shops]);
-
-  const outOfStockCount = useMemo(() => {
-    return stockWithOwnership.filter(item => Number(item.quantity || 0) === 0).length;
-  }, [stockWithOwnership]);
+  const statusCounts = data.stockSummary?.statusCounts;
+  const healthyStockCount = statusCounts?.in_stock;
+  const lowStockCount = statusCounts?.low_stock;
+  const outOfStockCount = statusCounts?.out_of_stock;
 
   // Quick Add Reference Modal state
   const [quickAddModal, setQuickAddModal] = useState({
@@ -1186,7 +1173,7 @@ export default function StockPage({
             <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-400 block leading-tight">In Stock</span>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="text-lg sm:text-2xl font-black text-emerald-700 tracking-tight">
-                {healthyStockCount}
+                {healthyStockCount?.toLocaleString('en-IN') ?? '—'}
               </span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
             </div>
@@ -1215,7 +1202,7 @@ export default function StockPage({
             <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-700 block leading-tight">Low Stock</span>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="text-lg sm:text-2xl font-black text-amber-700 tracking-tight">
-                {lowStockCount}
+                {lowStockCount?.toLocaleString('en-IN') ?? '—'}
               </span>
               {lowStockCount > 0 && (
                 <span className="relative flex h-2 w-2 shrink-0">
@@ -1248,7 +1235,7 @@ export default function StockPage({
           <div className="min-w-0">
             <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-rose-700 block leading-tight">Out of Stock</span>
             <span className="text-lg sm:text-2xl font-black text-rose-700 tracking-tight mt-0.5 block">
-              {outOfStockCount}
+              {outOfStockCount?.toLocaleString('en-IN') ?? '—'}
             </span>
             <span className="text-[10px] text-rose-500 font-semibold hidden sm:block truncate mt-0.5">
               0 quantity

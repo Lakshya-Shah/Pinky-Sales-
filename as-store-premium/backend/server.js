@@ -3584,12 +3584,17 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
     appendExactFilter(where, whereParams, req.query.model, 'LOWER(TRIM(p.model)) = LOWER(TRIM(?))');
     
     const stockQuantitySql = 'COALESCE(SUM(ib.quantity_remaining), 0)';
-    const having = [];
-    if (req.query.status === 'in_stock') having.push(`${stockQuantitySql} > COALESCE(sh.low_stock_threshold, 4)`);
-    if (req.query.status === 'out_of_stock') having.push(`${stockQuantitySql} = 0`);
-    if (req.query.status === 'low_stock') having.push(`${stockQuantitySql} > 0 AND ${stockQuantitySql} <= COALESCE(sh.low_stock_threshold, 4)`);
+    const lowStockThresholdSql = 'COALESCE(sh.low_stock_threshold, 4)';
+    const stockStatusConditions = {
+      in_stock: `${stockQuantitySql} > ${lowStockThresholdSql}`,
+      out_of_stock: `${stockQuantitySql} = 0`,
+      low_stock: `${stockQuantitySql} > 0 AND ${stockQuantitySql} <= ${lowStockThresholdSql}`,
+    };
+    const statusCondition = Object.hasOwn(stockStatusConditions, req.query.status)
+      ? stockStatusConditions[req.query.status]
+      : '';
     
-    const baseSql = `
+    const stockGroupsSql = `
       FROM inventory_batches ib
       JOIN products p ON p.id = ib.product_id
       JOIN shops sh ON sh.id = ib.shop_id
@@ -3597,8 +3602,8 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
       LEFT JOIN manufacturing_brands mb ON mb.id = p.manufacturing_brand_id
       WHERE ${where.length ? where.join(' AND ') : '1 = 1'}
       GROUP BY ib.shop_id, sh.id, p.id, b.id, mb.id
-      ${having.length ? `HAVING ${having.join(' AND ')}` : ''}
     `;
+    const baseSql = statusCondition ? `${stockGroupsSql} HAVING ${statusCondition}` : stockGroupsSql;
     const params = whereParams;
     
     let orderBy = 'p.brand, COALESCE(p.short_name, p.name), p.id, ib.shop_id';
@@ -3636,7 +3641,7 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
       totalKey: 'totalStockItems',
     });
     if (req.query.includeSummary === 'true') {
-      const [rows, summaryRows] = await Promise.all([
+      const [rows, summaryRows, statusCounts] = await Promise.all([
         listPromise,
         allRecords(`
         SELECT category,
@@ -3658,6 +3663,18 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
         GROUP BY category
         ORDER BY category
       `, params),
+        // Status shortcuts count every eligible product/location before applying a status or page.
+        getRecord(`
+          SELECT COUNT(*) FILTER (WHERE in_stock) AS in_stock,
+                 COUNT(*) FILTER (WHERE low_stock) AS low_stock,
+                 COUNT(*) FILTER (WHERE out_of_stock) AS out_of_stock
+          FROM (
+            SELECT ${stockStatusConditions.in_stock} AS in_stock,
+                   ${stockStatusConditions.low_stock} AS low_stock,
+                   ${stockStatusConditions.out_of_stock} AS out_of_stock
+            ${stockGroupsSql}
+          ) stock_status
+        `, params),
       ]);
       const totals = summaryRows.reduce((acc, row) => ({
         products: acc.products + Number(row.products || 0),
@@ -3682,6 +3699,11 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
         summary: {
           categories: summaryRows,
           totals,
+          statusCounts: {
+            in_stock: Number(statusCounts?.in_stock || 0),
+            low_stock: Number(statusCounts?.low_stock || 0),
+            out_of_stock: Number(statusCounts?.out_of_stock || 0),
+          },
         },
       });
     }
