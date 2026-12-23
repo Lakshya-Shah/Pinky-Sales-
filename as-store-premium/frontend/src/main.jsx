@@ -5,6 +5,7 @@ import { Analytics } from '@vercel/analytics/react';
 import App from './App.jsx';
 import './index.css';
 import './components/ui/SkeletonLoader.css';
+import './workspace.css';
 
 // Auto-recover when a new version is deployed and old chunks fail to load
 window.addEventListener('vite:preloadError', (event) => {

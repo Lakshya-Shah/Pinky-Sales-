@@ -1,46 +1,26 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   ShoppingBag,
   CreditCard,
   Package,
-  Building2,
   AlertTriangle,
   Store,
-  Truck,
   TrendingUp,
   TrendingDown,
-  Bell,
   Plus,
-  Sparkles,
   CheckCircle2,
   ArrowUpRight,
-  Activity,
-  ShieldCheck,
   ChevronRight,
-  Clock,
-  Calendar,
-  Layers,
-  Box,
   Tag,
-  RefreshCw,
   PieChart as PieChartIcon,
   BarChart3,
-  Zap,
-  User,
   FileText,
   UploadCloud,
   Users,
-  Flame,
-  Award,
-  ArrowRight,
-  Sliders,
-  Filter,
   PackagePlus,
   ReceiptText,
-  Send,
-  Check,
   ChevronDown,
   Eye,
   EyeOff,
@@ -50,141 +30,64 @@ import {
   Loader2
 } from 'lucide-react';
 
-// Animated Number Counter Helper - Smooth & cancels on unmount
-const AnimatedCounter = React.memo(function AnimatedCounter({ value, prefix = '', suffix = '', decimals = 0 }) {
-  const targetValue = typeof value === 'number' ? value : parseFloat(String(value).replace(/[^0-9.-]+/g, '')) || 0;
-  const [displayValue, setDisplayValue] = useState(targetValue);
-  const prevValueRef = useRef(targetValue);
-
-  useEffect(() => {
-    const start = prevValueRef.current;
-    const end = targetValue;
-    prevValueRef.current = targetValue;
-
-    if (start === end) {
-      setDisplayValue(end);
-      return;
-    }
-
-    const duration = 400; // Snappy 400ms transition
-    const startTime = performance.now();
-    let animId;
-
-    const updateCounter = (currentTime) => {
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const easeProgress = 1 - (1 - progress) * (1 - progress);
-      const current = start + (end - start) * easeProgress;
-      setDisplayValue(current);
-
-      if (progress < 1) {
-        animId = requestAnimationFrame(updateCounter);
-      }
-    };
-
-    animId = requestAnimationFrame(updateCounter);
-    return () => {
-      if (animId) cancelAnimationFrame(animId);
-    };
-  }, [targetValue]);
-
-  const formatted = decimals > 0 
-    ? displayValue.toFixed(decimals) 
-    : Math.round(displayValue).toLocaleString('en-IN');
-
-  return (
-    <span>
-      {prefix}
-      {formatted}
-      {suffix}
-    </span>
-  );
-});
-
-// Mini Sparkline SVG Generator
-const SparklineChart = React.memo(function SparklineChart({ data = [], color = '#00c853', height = 36, width = 110 }) {
-  if (!data || data.length < 2) {
-    // Default fallback curve
-    data = [20, 35, 25, 45, 30, 55, 40, 65, 50, 75, 70, 90];
-  }
-  const min = Math.min(...data);
-  const max = Math.max(...data) || 1;
-  const points = data
-    .map((val, index) => {
-      const x = (index / (data.length - 1)) * width;
-      const y = height - ((val - min) / (max - min || 1)) * (height - 8) - 4;
-      return `${x},${y}`;
-    })
-    .join(' ');
-
-  const areaPoints = `0,${height} ${points} ${width},${height}`;
-  const gradientId = `sparkline-gradient-${Math.random().toString(36).substr(2, 9)}`;
-
-  return (
-    <svg width={width} height={height} className="overflow-visible">
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity={0.25} />
-          <stop offset="100%" stopColor={color} stopOpacity={0.0} />
-        </linearGradient>
-      </defs>
-      <polygon points={areaPoints} fill={`url(#${gradientId})`} />
-      <polyline
-        fill="none"
-        stroke={color}
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={points}
-      />
-    </svg>
-  );
-});
-
 const SALES_PERIODS = [
+  ['Yearly', 'Year comparison'],
   ['Monthly', 'Month comparison'],
   ['Today', 'Today'],
   ['Yesterday', 'Yesterday'],
   ['Weekly', 'Last 7 days'],
 ];
-const formatOrderCount = new Intl.NumberFormat('en-IN');
+const formatCount = new Intl.NumberFormat('en-IN');
 const signedOrderCount = new Intl.NumberFormat('en-IN', { signDisplay: 'exceptZero' });
-const formatOrderChange = new Intl.NumberFormat('en-IN', {
+const formatChange = new Intl.NumberFormat('en-IN', {
   style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero',
 });
 const formatSalesAxis = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1,
 });
 const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const shortMonth = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' });
+const comparisonDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const currentColor = '#0d9488';
 const previousColor = '#64748b';
 
 const SalesOverviewChart = React.memo(function SalesOverviewChart({
-  timeframe, setTimeframe, currency, salesOverview, monthlyComparison,
+  timeframe, setTimeframe, currency, salesOverview, monthlyComparison, yearlyComparison,
 }) {
   const [metric, setMetric] = useState('orders');
   const gradient = React.useId();
   const monthly = timeframe === 'Monthly';
-  const comparison = monthly ? monthlyComparison : null;
-  const previousLabel = comparison ? monthLabel.format(new Date(comparison.previousMonth + '-01T00:00:00Z')) : '';
-  const currentLabel = comparison ? monthLabel.format(new Date(comparison.month + '-01T00:00:00Z')) : '';
-  const data = monthly ? comparison?.series : salesOverview?.[timeframe];
+  const yearly = timeframe === 'Yearly';
+  const comparing = monthly || yearly;
+  const comparison = yearly ? yearlyComparison : monthly ? monthlyComparison : null;
+  const previousLabel = yearly ? String(comparison?.previousYear ?? '')
+    : comparison ? monthLabel.format(new Date(comparison.previousMonth + '-01T00:00:00Z')) : '';
+  const currentLabel = yearly ? String(comparison?.year ?? '')
+    : comparison ? monthLabel.format(new Date(comparison.month + '-01T00:00:00Z')) : '';
+  const data = comparing ? comparison?.series : salesOverview?.[timeframe];
+  const yearToDate = yearly && comparison ? comparisonDate.format(new Date(comparison.todayDate)) : '';
+  const priorYearToDate = yearly && comparison ? comparisonDate.format(new Date(comparison.priorCutoff)) : '';
+  const chartLabel = value => yearly ? shortMonth.format(Date.UTC(2000, value - 1, 1)) : value;
   const isOrders = metric === 'orders';
-  const currentKey = monthly ? (isOrders ? 'currentOrders' : 'currentSales') : metric;
+  const currentKey = comparing ? (isOrders ? 'currentOrders' : 'currentSales') : metric;
   const previousKey = isOrders ? 'previousOrders' : 'previousSales';
-  const formatValue = isOrders ? value => formatOrderCount.format(value) : currency;
+  const formatValue = isOrders ? value => formatCount.format(value) : currency;
   const periodTotal = timeframe === 'Weekly'
     ? data?.reduce((sum, point) => sum + Number(point[metric] || 0), 0)
     : data?.at(-1)?.[metric];
   const currentTotal = isOrders ? comparison?.currentOrders : comparison?.currentSales;
   const priorTotal = isOrders ? comparison?.previousOrders : comparison?.previousSales;
-  const change = comparison?.orderChange || 0;
+  const change = isOrders ? comparison?.orderChange : comparison?.salesChange;
+  const changePct = isOrders ? comparison?.orderChangePct : comparison?.salesChangePct;
+  const difference = change == null ? 'Unavailable' : isOrders
+    ? signedOrderCount.format(change) + (Math.abs(change) === 1 ? ' order' : ' orders')
+    : (change > 0 ? '+' : change < 0 ? '-' : '') + currency(Math.abs(change));
   const ChangeIcon = change > 0 ? TrendingUp : change < 0 ? TrendingDown : null;
   const changeColor = change > 0 ? 'text-emerald-700 dark:text-emerald-400'
     : change < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200';
 
   return (
-    <section aria-labelledby="sales-overview-title" className="min-w-0 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+    <section aria-labelledby="sales-overview-title" className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h2 id="sales-overview-title" className="flex items-center gap-2.5 text-xl font-black tracking-tight text-slate-900 dark:text-white">
           <span className="rounded-xl bg-teal-50 p-2 text-teal-700 dark:bg-teal-950 dark:text-teal-400">
@@ -192,10 +95,10 @@ const SalesOverviewChart = React.memo(function SalesOverviewChart({
           </span>
           Sales performance
         </h2>
-        <div role="group" aria-label="Sales period" className="flex max-w-full flex-wrap gap-0.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+        <div role="group" aria-label="Sales period" className="ps-periods flex max-w-full flex-wrap gap-0.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
           {SALES_PERIODS.map(([key, label]) => (
             <button key={key} type="button" aria-pressed={timeframe === key} onClick={() => setTimeframe(key)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${timeframe === key
+              className={`rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors sm:px-3 ${timeframe === key
                 ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
                 : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'}`}>
               {label}
@@ -208,26 +111,28 @@ const SalesOverviewChart = React.memo(function SalesOverviewChart({
         <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-700 sm:grid-cols-3">
           <div className="bg-teal-50/70 p-3.5 dark:bg-teal-950/60 sm:p-4">
             <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">{currentLabel}</dt>
-            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-950 dark:text-white">{formatValue(currentTotal)}</dd>
-            <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">Days 1–{comparison.todayDay} · {metric}</dd>
+            <dd className="mt-1 text-base sm:text-2xl [overflow-wrap:anywhere] font-bold tabular-nums text-slate-950 dark:text-white">{formatValue(currentTotal)}</dd>
+            <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">{yearly ? 'Through ' + yearToDate : 'Days 1–' + comparison.todayDay} · {isOrders ? 'orders' : 'revenue'}</dd>
           </div>
           <div className="bg-slate-50 p-3.5 dark:bg-slate-900 sm:p-4">
             <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">{previousLabel}</dt>
-            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-950 dark:text-white">{formatValue(priorTotal)}</dd>
-            <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">Full month · {metric}</dd>
+            <dd className="mt-1 text-base sm:text-2xl [overflow-wrap:anywhere] font-bold tabular-nums text-slate-950 dark:text-white">{formatValue(priorTotal)}</dd>
+            <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">{yearly ? 'Full year' : 'Full month'} · {isOrders ? 'orders' : 'revenue'}</dd>
           </div>
           <div className="col-span-2 bg-slate-50 p-3.5 dark:bg-slate-900 sm:col-span-1 sm:p-4">
-            <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">Order change</dt>
-            <dd className={`mt-1 flex items-center gap-1.5 text-2xl font-bold tabular-nums ${changeColor}`}>
+            <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">{isOrders ? 'Order change' : 'Revenue change'}</dt>
+            <dd className={`mt-1 flex items-center gap-1.5 text-lg sm:text-2xl [overflow-wrap:anywhere] font-bold tabular-nums ${changeColor}`}>
               {ChangeIcon && <ChangeIcon size={18} aria-hidden="true" />}
-              {comparison.orderChangePct === null
-                ? signedOrderCount.format(change) + ' orders'
-                : formatOrderChange.format(comparison.orderChangePct / 100)}
+              {changePct == null
+                ? difference
+                : formatChange.format(changePct / 100)}
             </dd>
             <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-              {comparison.orderChangePct === null
-                ? 'Zero orders in the prior period'
-                : signedOrderCount.format(change) + ' orders'} · Days 1–{comparison.daysCompared} in both months
+              {changePct == null
+                ? change == null ? 'Missing comparison data' : 'No prior ' + (isOrders ? 'orders' : 'revenue')
+                : difference} · {yearly
+                ? (yearToDate === priorYearToDate ? 'Through ' + yearToDate + ' in both years' : 'Through ' + yearToDate + ' vs ' + priorYearToDate)
+                : 'Days 1–' + comparison.daysCompared + ' in both months'}
             </dd>
           </div>
         </dl>
@@ -239,14 +144,14 @@ const SalesOverviewChart = React.memo(function SalesOverviewChart({
             <span className="inline-flex items-center gap-2"><span className="h-0.5 w-4 bg-teal-600" />{currentLabel}</span>
             <span className="inline-flex items-center gap-2"><span className="w-4 border-t-2 border-dashed border-slate-500" />{previousLabel}</span>
           </>}
-          {!monthly && periodTotal != null && (
+          {!comparing && periodTotal != null && (
             <strong className="text-sm text-slate-900 dark:text-white">{formatValue(periodTotal)}{isOrders ? ' orders' : ' revenue'}</strong>
           )}
         </div>
-        <div role="group" aria-label="Chart metric" className="flex gap-1 rounded-lg border border-slate-200 p-0.5 dark:border-slate-700">
+        <div role="group" aria-label="Chart metric" className="ps-chart-metric flex gap-1 rounded-lg border border-slate-200 p-1 dark:border-slate-700">
           {['orders', 'sales'].map(key => (
             <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold ${metric === key
+              className={`rounded-md px-3 py-2 text-xs font-semibold ${metric === key
                 ? 'bg-slate-900 text-white dark:bg-teal-700' : 'text-slate-600 dark:text-slate-300'}`}>
               {key === 'orders' ? 'Orders' : 'Revenue'}
             </button>
@@ -266,34 +171,35 @@ const SalesOverviewChart = React.memo(function SalesOverviewChart({
                   </linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} stroke="currentColor" className="text-slate-200 dark:text-slate-700" strokeDasharray="3 4" />
-                <XAxis dataKey={monthly ? 'day' : 'label'} tickLine={false} axisLine={false}
+                <XAxis dataKey={yearly ? 'month' : monthly ? 'day' : 'label'} tickFormatter={chartLabel} tickLine={false} axisLine={false}
                   minTickGap={16} tickMargin={9} tick={{ fill: '#64748b', fontSize: 11 }} />
                 <YAxis tickLine={false} axisLine={false} width={52} allowDecimals={!isOrders} tickCount={5}
                   domain={[0, max => Math.max(max, 1)]}
-                  tickFormatter={value => isOrders ? formatOrderCount.format(value) : formatSalesAxis.format(value)}
+                  tickFormatter={value => isOrders ? formatCount.format(value) : formatSalesAxis.format(value)}
                   tick={{ fill: '#64748b', fontSize: 11 }} />
-                <Tooltip labelFormatter={label => monthly ? 'Day ' + label : label}
+                <Tooltip labelFormatter={label => monthly ? 'Day ' + label : chartLabel(label)}
                   formatter={(value, name) => [formatValue(value), name]}
                   contentStyle={{ backgroundColor: '#0f172a', border: 0, borderRadius: 12, fontSize: 12 }}
                   labelStyle={{ color: '#f8fafc', fontWeight: 700 }} itemStyle={{ color: '#e2e8f0' }} />
-                {monthly && <Area type="linear" dataKey={previousKey} name={previousLabel} stroke={previousColor}
+                {comparing && <Area type="linear" dataKey={previousKey} name={previousLabel} stroke={previousColor}
                   strokeWidth={2} strokeDasharray="5 4" fill="none" dot={false} isAnimationActive={false} />}
-                <Area type="linear" dataKey={currentKey} name={monthly ? currentLabel : (isOrders ? 'Orders' : 'Revenue')}
+                <Area type="linear" dataKey={currentKey} name={comparing ? currentLabel : (isOrders ? 'Orders' : 'Revenue')}
                   stroke={currentColor} strokeWidth={2.5} fill={`url(#${gradient})`}
-                  dot={monthly && comparison.todayDay === 1 ? { r: 3 } : false}
+                  dot={comparing && data[1]?.[currentKey] == null ? { r: 3 } : false}
                   activeDot={{ r: 4 }} isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
           <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-            {monthly ? `Day of month · Cumulative ${isOrders ? 'orders' : 'revenue'}`
+            {yearly ? `${isOrders ? 'Orders' : 'Revenue'} per month · ${currentLabel} through ${yearToDate}`
+              : monthly ? `Day of month · Cumulative ${isOrders ? 'orders' : 'revenue'}`
               : timeframe === 'Weekly' ? (isOrders ? 'Orders per day' : 'Revenue per day')
                 : `Time (IST) · Cumulative ${isOrders ? 'orders' : 'revenue'}`}
           </p>
         </>
       ) : (
         <div className="mt-4 grid h-60 place-items-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          {monthly && salesOverview ? 'Monthly comparison is unavailable.' : 'Sales data is unavailable.'}
+          {comparing && salesOverview ? 'This comparison is unavailable.' : 'Sales data is unavailable.'}
         </div>
       )}
     </section>
@@ -302,9 +208,9 @@ const SalesOverviewChart = React.memo(function SalesOverviewChart({
 
 // Manufacturing Brand Performance Hub (Donut + Ranking + Metrics)
 const ManufacturingBrandAnalyticsHub = React.memo(function ManufacturingBrandAnalyticsHub({ mfgStats = {}, currency }) {
-  const stockValuation = mfgStats.stockAndValue || [];
+  const stockValuation = [...(mfgStats.stockAndValue || [])].sort((a, b) => Number(b.inventory_value) - Number(a.inventory_value));
   const catalogModels = mfgStats.products || [];
-  const mostSold = mfgStats.mostSold || [];
+  const topBrand = Number(mfgStats.mostSold?.[0]?.quantity_sold) > 0 ? mfgStats.mostSold[0] : null;
   const lowStock = mfgStats.lowStock || [];
 
   const [showValuation, setShowValuation] = useState(false);
@@ -316,22 +222,13 @@ const ManufacturingBrandAnalyticsHub = React.memo(function ManufacturingBrandAna
   const donutColors = ['#0d9488', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#64748b'];
 
   return (
-    <div className="bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-md space-y-6">
+    <div className="bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              <PieChartIcon className="w-4 h-4" />
-            </span>
-            <span className="text-xs font-black uppercase tracking-widest text-slate-400">Manufacturer Intelligence</span>
-          </div>
-          <h2 className="text-xl font-black tracking-tight text-slate-800 dark:text-white">Manufacturing Brand Performance</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-            Distribution of screen stock, FIFO valuation, models count, and sales velocity by manufacturer.
-          </p>
-        </div>
-
+        <h2 className="flex items-center gap-2.5 text-xl font-black tracking-tight text-slate-800 dark:text-white">
+          <span className="rounded-xl bg-indigo-500/10 p-2 text-indigo-600 dark:text-indigo-400"><PieChartIcon size={16} /></span>
+          Manufacturer performance
+        </h2>
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
@@ -342,22 +239,18 @@ const ManufacturingBrandAnalyticsHub = React.memo(function ManufacturingBrandAna
             {showValuation ? <EyeOff className="w-3.5 h-3.5 text-slate-500" /> : <Eye className="w-3.5 h-3.5 text-teal-600" />}
             <span>{showValuation ? 'Hide Valuation' : 'Show Valuation'}</span>
           </button>
-          <span className="px-3 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/60 text-xs font-bold flex items-center gap-1.5">
-            <Flame className="w-3.5 h-3.5 text-teal-600" />
-            Top Brand: {mostSold[0]?.name || 'AS CARE'}
-          </span>
         </div>
       </div>
 
       {/* Top 4 KPI Highlight Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div 
-          className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-teal-50/30 dark:from-slate-800/40 dark:to-teal-950/20 border border-slate-200/60 dark:border-slate-700/60 cursor-pointer hover:border-teal-300 dark:hover:border-teal-700 transition-all select-none group"
+        <button type="button" aria-pressed={showValuation}
+          className="text-left p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-teal-50/30 dark:from-slate-800/40 dark:to-teal-950/20 border border-slate-200/60 dark:border-slate-700/60 cursor-pointer hover:border-teal-300 dark:hover:border-teal-700 transition-all select-none group"
           onClick={() => setShowValuation(!showValuation)}
           title="Click to toggle valuation visibility"
         >
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Stock Valuation</span>
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Total Stock Valuation</span>
             <span className="text-slate-400 group-hover:text-teal-600 transition-colors">
               {showValuation ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </span>
@@ -368,24 +261,24 @@ const ManufacturingBrandAnalyticsHub = React.memo(function ManufacturingBrandAna
           <small className="text-[11px] text-teal-600 dark:text-teal-400 font-bold block mt-1">
             {showValuation ? 'FIFO Cost Basis' : 'Click to reveal'}
           </small>
-        </div>
+        </button>
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-indigo-50/30 dark:from-slate-800/40 dark:to-indigo-950/20 border border-slate-200/60 dark:border-slate-700/60">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">Total Inventory Units</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Total Inventory Units</span>
           <strong className="text-lg font-black text-slate-900 dark:text-white block">{totalMfgUnits.toLocaleString('en-IN')} pcs</strong>
-          <small className="text-[11px] text-indigo-600 dark:text-indigo-400 font-bold block mt-1">Across all warehouses</small>
+          <small className="text-[11px] text-indigo-600 dark:text-indigo-400 font-bold block mt-1">Across manufacturers</small>
         </div>
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-amber-50/30 dark:from-slate-800/40 dark:to-amber-950/20 border border-slate-200/60 dark:border-slate-700/60">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">Top Selling Manufacturer</span>
-          <strong className="text-lg font-black text-slate-900 dark:text-white block truncate">{mostSold[0]?.name || 'AS CARE'}</strong>
-          <small className="text-[11px] text-amber-600 dark:text-amber-400 font-bold block mt-1">{mostSold[0]?.quantity_sold || 0} units sold</small>
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Top Selling Manufacturer</span>
+          <strong className="text-lg font-black text-slate-900 dark:text-white block truncate">{topBrand?.name || 'No sales yet'}</strong>
+          <small className="text-[11px] text-amber-600 dark:text-amber-400 font-bold block mt-1">{topBrand?.quantity_sold || 0} units sold</small>
         </div>
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-rose-50/30 dark:from-slate-800/40 dark:to-rose-950/20 border border-slate-200/60 dark:border-slate-700/60">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">Low Stock Manufacturers</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Low Stock Manufacturers</span>
           <strong className="text-lg font-black text-rose-600 dark:text-rose-400 block">{lowStock.length} Manufacturers</strong>
-          <small className="text-[11px] text-rose-500 font-bold block mt-1">Reorder required soon</small>
+          <small className="text-[11px] text-rose-500 font-bold block mt-1">{lowStock.length ? 'Review stock levels' : 'No alerts'}</small>
         </div>
       </div>
 
@@ -415,7 +308,7 @@ const ManufacturingBrandAnalyticsHub = React.memo(function ManufacturingBrandAna
                   <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(pct, 4)}%` }}
+                      animate={{ width: `${pct}%` }}
                       transition={{ duration: 0.8, delay: i * 0.1 }}
                       className="h-full rounded-full"
                       style={{ backgroundColor: barColor }}
@@ -456,7 +349,6 @@ const ManufacturingBrandAnalyticsHub = React.memo(function ManufacturingBrandAna
 
 // Main Component export
 const RedesignedDashboard = React.memo(function RedesignedDashboard({
-  session,
   role,
   data = {},
   dashboardWarehouseStock = 0,
@@ -468,7 +360,8 @@ const RedesignedDashboard = React.memo(function RedesignedDashboard({
   joinUniqueText,
   setSelectedProductDetails,
   setActivePage,
-  trendFromValue,
+  saleInProgress,
+  editingProduct,
   onAddProduct,
   onCreateSale,
   onImportStock,
@@ -482,10 +375,9 @@ const RedesignedDashboard = React.memo(function RedesignedDashboard({
   closeGlobalSearch = () => {},
   isSearchingProducts = false,
 }) {
-  const [timeframe, setTimeframe] = useState('Monthly');
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [liveTime, setLiveTime] = useState('');
-  const notificationRef = useRef(null);
+  const [timeframe, setTimeframe] = useState('Yearly');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButton = useRef(null);
 
   // Always scroll to top when Dashboard is opened/mounted
   useEffect(() => {
@@ -494,529 +386,242 @@ const RedesignedDashboard = React.memo(function RedesignedDashboard({
     if (mainContainer && mainContainer.scrollTop > 0) mainContainer.scrollTop = 0;
   }, []);
 
-  // Close notifications dropdown when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
-        setNotificationsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('touchstart', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
-    };
-  }, []);
-
-  // Update Live Clock
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      setLiveTime(
-        now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) +
-        ' · ' +
-        now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
-      );
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Personalized Greeting
-  const greeting = useMemo(() => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good Morning';
-    if (hour < 18) return 'Good Afternoon';
-    return 'Good Evening';
-  }, []);
-
-  const userName = session?.name || 'Lakshya';
-
-  // KPI Sparkline Data Streams
-  const salesSparkline = [30, 45, 35, 60, 50, 75, 65, 85, 95];
-  const pendingSparkline = [70, 65, 80, 55, 60, 45, 50, 40];
-  const stockSparkline = [50, 55, 60, 65, 70, 75, 80, 85];
-  const lowStockSparkline = [15, 12, 18, 10, 8, 5, 3, 2];
+  const owner = role === 'superadmin';
+  const staff = owner || role === 'shopkeeper' || role === 'admin';
+  const totals = data.dashboard?.totals || {};
+  const orders = Number(totals.today_orders || 0);
+  const alerts = data.dashboard?.lowStockCount ?? lowStockAlerts.length;
+  const shortcuts = [
+    ['Customers', Users, () => setActivePage('customers')],
+    ...(owner ? [
+      ['Supplier import', UploadCloud, onImportStock],
+      ['Manufacturing brands', Tag, () => setActivePage('manufacturing-brands')],
+      ['Reports', FileText, () => setActivePage('reports')],
+      ['Branches', Store, () => setActivePage('shops')],
+    ] : [
+      ['Order stock', PackagePlus, () => setActivePage('order-stock')],
+      ['Inward bills', ReceiptText, () => setActivePage('warehouse-bills')],
+    ]),
+  ];
+  const metrics = [
+    {
+      page: 'sales', label: 'Sales today', icon: ShoppingBag, tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-300',
+      value: currency(totals.today_sales || 0),
+      detail: formatCount.format(orders) + (orders === 1 ? ' order' : ' orders'),
+    },
+    {
+      page: 'payments', label: 'Pending dues', icon: CreditCard, tone: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      value: currency(totals.pending_payments || 0), detail: 'Customer balances',
+    },
+    {
+      page: 'stock', label: 'Total stock', icon: Package, tone: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',
+      value: formatCount.format(totals.total_stock || 0) + ' pcs',
+      detail: owner ? formatCount.format(dashboardWarehouseStock) + ' in warehouse' : 'Available at this branch',
+    },
+    {
+      page: 'low-stock', label: 'Low stock', icon: AlertTriangle,
+      tone: alerts ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-slate-500/10 text-slate-500',
+      value: formatCount.format(alerts) + (alerts === 1 ? ' alert' : ' alerts'),
+      detail: owner ? 'Across all locations' : 'At this branch',
+    },
+  ];
 
   return (
-    <div className="min-h-[100dvh] space-y-6 pb-12 transition-all">
-      {/* 0. PROMINENT FULL-WIDTH GLOBAL SEARCH BAR */}
-      <section className="relative z-30 w-full" onBlur={closeGlobalSearch}>
-        <div className="relative flex items-center bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-md focus-within:shadow-xl focus-within:border-teal-500 dark:focus-within:border-teal-500 transition-all px-4 sm:px-5 py-3 sm:py-3.5 gap-3.5">
-          {isSearchingProducts ? (
-            <Loader2 className="w-5 h-5 text-teal-600 dark:text-teal-400 animate-spin shrink-0" />
-          ) : (
-            <Search className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
-          )}
-          <input
-            id="dashboard-global-search"
-            type="text"
-            className="w-full bg-transparent text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 placeholder:font-normal focus:outline-hidden"
-            placeholder="Search model (e.g. V40e, A33 WF), brand, or customer..."
-            value={globalSearch}
-            onFocus={() => {
-              setGlobalSearchFocused(true);
-              hydrateGlobalSearch();
-            }}
-            onChange={(e) => {
-              setGlobalSearch(e.target.value);
-              setGlobalSearchFocused(true);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && globalSearchResults.length > 0) {
-                e.preventDefault();
-                handleGlobalSearchSelect(globalSearchResults[0]);
-              } else if (e.key === 'Escape') {
-                setGlobalSearchFocused(false);
-              }
-            }}
-          />
-          {globalSearch ? (
-            <button
-              type="button"
-              className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors shrink-0 cursor-pointer"
-              aria-label="Clear search"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
+    <div className="min-w-0 space-y-4 pb-8">
+      <div className="relative z-30 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <section className="relative z-30 min-w-0 lg:flex-1" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) closeGlobalSearch();
+        }}>
+          <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 shadow-sm transition focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-900">
+            {isSearchingProducts ? (
+              <Loader2 className="w-5 h-5 text-teal-600 dark:text-teal-400 animate-spin shrink-0" />
+            ) : (
+              <Search className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
+            )}
+            <input
+              id="dashboard-global-search"
+              aria-label="Search models, brands or customers"
+              type="text"
+              className="w-full bg-transparent text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 placeholder:font-normal focus:outline-hidden"
+              placeholder="Search models, brands or customers"
+              value={globalSearch}
+              onFocus={() => {
+                setGlobalSearchFocused(true);
+                hydrateGlobalSearch();
               }}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setGlobalSearch('');
-                setGlobalSearchFocused(false);
-                const el = document.getElementById('dashboard-global-search');
-                if (el) el.focus();
+              onChange={(e) => {
+                setGlobalSearch(e.target.value);
+                setGlobalSearchFocused(true);
               }}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          ) : (
-            <kbd className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-lg shadow-2xs select-none pointer-events-none shrink-0">
-              <span className="text-xs">⌘</span><span>K</span>
-            </kbd>
-          )}
-        </div>
-
-        {/* SEARCH RESULTS POPOVER */}
-        <AnimatePresence>
-          {globalSearchFocused && globalSearch && (
-            <motion.div
-              initial={{ opacity: 0, y: 8, scale: 0.99 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.99 }}
-              transition={{ duration: 0.16 }}
-              className="absolute left-0 right-0 top-full mt-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden z-50 max-h-[480px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-2"
-            >
-              {globalSearchResults.length > 0 ? (
-                globalSearchResults.map((result, index) => {
-                  const ResultIcon = result.icon || Smartphone;
-                  return (
-                    <button
-                      key={`${result.kind}-${result.item?.id || result.title}-${index}`}
-                      type="button"
-                      className="w-full flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors text-left group cursor-pointer"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleGlobalSearchSelect(result);
-                      }}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          result.kind === 'product' ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 border border-teal-200/50 dark:border-teal-800/50' :
-                          result.kind === 'brand' ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 border border-purple-200/50 dark:border-purple-800/50' :
-                          result.kind === 'customer' ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/50 dark:border-rose-800/50' :
-                          result.kind === 'sale' ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200/50 dark:border-blue-800/50' :
-                          'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/50 dark:border-amber-800/50'
-                        }`}>
-                          <ResultIcon className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <strong className="block text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-teal-600 dark:group-hover:text-teal-400 truncate">
-                            {result.title}
-                          </strong>
-                          <span className="block text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {result.meta}
-                          </span>
-                        </div>
-                      </div>
-                      <span className="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/60 dark:border-slate-700/60">
-                        {result.type}
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="flex flex-col items-center justify-center py-8 text-center text-slate-400">
-                  <Search className="w-8 h-8 stroke-[1.5] mb-2 opacity-50" />
-                  <p className="text-sm font-semibold">No matching records found</p>
-                  <p className="text-xs text-slate-400 mt-1">Try searching by model (e.g. "A33 WF"), brand (e.g. "AS CARE"), or price (e.g. "3300")</p>
-                </div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </section>
-
-      {/* HEADER BAR (Relative with proper spacing, not fighting for sticky top spot) */}
-      <header className="relative z-20 bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 sm:border-0 sm:border-b sm:-mx-8 sm:px-8 rounded-2xl sm:rounded-none px-4 py-3 sm:py-4 transition-all safe-area-pt shadow-xs sm:shadow-none">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-          
-          {/* Greeting & Date */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center font-black shadow-md shadow-teal-500/20 text-sm sm:text-base">
-              {userName.charAt(0)}
-            </div>
-            <div>
-              <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
-                <h1 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                  {greeting}, {userName} 👋
-                </h1>
-                <span className="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950 text-teal-600 dark:text-teal-400 font-extrabold text-[9.5px] sm:text-[10px] border border-teal-200/60 dark:border-teal-800/60">
-                  {role === 'superadmin' ? 'Owner Control' : 'Branch Staff'}
-                </span>
-              </div>
-              <p className="text-[10px] sm:text-xs font-bold text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <Clock className="w-3 h-3" />
-                {liveTime || 'Aug 5, 2026'}
-              </p>
-            </div>
-          </div>
-
-          {/* Right Header Actions */}
-          <div className="flex items-center gap-2.5 sm:gap-3 w-full md:w-auto md:justify-end">
-
-            {/* Notification Bell Dropdown */}
-            <div className="relative" ref={notificationRef}>
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && globalSearchResults.length > 0) {
+                  e.preventDefault();
+                  handleGlobalSearchSelect(globalSearchResults[0]);
+                } else if (e.key === 'Escape') {
+                  setGlobalSearchFocused(false);
+                }
+              }}
+            />
+            {globalSearch ? (
               <button
                 type="button"
-                onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all border border-slate-200/60 dark:border-slate-700/60 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center"
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors shrink-0 cursor-pointer"
+                aria-label="Clear search"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setGlobalSearch('');
+                  setGlobalSearchFocused(false);
+                  const el = document.getElementById('dashboard-global-search');
+                  if (el) el.focus();
+                }}
               >
-                <Bell className="w-4 h-4" />
-                {lowStockAlerts.length > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900 animate-pulse" />
-                )}
+                <X className="w-4 h-4" />
               </button>
-
-              <AnimatePresence>
-                {notificationsOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-32px)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-4 z-[35]"
-                  >
-                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-3">
-                      <strong className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">Notifications</strong>
-                      <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-bold">
-                        {lowStockAlerts.length} Alerts
-                      </span>
-                    </div>
-
-                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                      {lowStockAlerts.length ? lowStockAlerts.slice(0, 4).map((item) => (
-                        <div key={item.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs space-y-1">
-                          <strong className="block text-slate-800 dark:text-slate-200 truncate">{productName(item)}</strong>
-                          <span className="text-[11px] text-rose-600 font-bold block">{item.quantity} pcs remaining</span>
-                        </div>
-                      )) : (
-                        <div className="text-xs text-slate-400 py-3 text-center">No unread notifications</div>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Quick Action Button */}
-            <button
-              type="button"
-              onClick={onAddProduct}
-              className="flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-teal-600/25 transition-all active:scale-95 min-h-[40px] sm:min-h-[44px]"
-            >
-              <Plus className="w-4 h-4 stroke-[3]" />
-              <span>Add Product</span>
-            </button>
+            ) : (
+              <kbd className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-lg shadow-2xs select-none pointer-events-none shrink-0">
+                Ctrl K
+              </kbd>
+            )}
           </div>
-        </div>
-      </header>
 
-      {/* ---------------------------------------------------- */}
-      {/* 1. QUICK ACTIONS GRID WIDGET */}
-      {/* ---------------------------------------------------- */}
-      <section className="space-y-2.5 sm:space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] sm:text-xs font-black uppercase tracking-widest text-slate-400">Quick Commands</span>
-        </div>
-        <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3.5">
-          {[
-            { label: 'Add Product', icon: PackagePlus, color: 'from-emerald-500 to-teal-600', action: onAddProduct },
-            { label: 'Create Sale', icon: ReceiptText, color: 'from-teal-600 to-cyan-600', action: onCreateSale },
-            { label: 'Supplier Import', icon: UploadCloud, color: 'from-blue-600 to-indigo-600', action: onImportStock },
-            { label: 'Manage Brands', icon: Tag, color: 'from-purple-600 to-pink-600', action: () => setActivePage('manufacturing-brands') },
-            { label: 'Generate Report', icon: FileText, color: 'from-amber-500 to-orange-600', action: () => setActivePage('reports') },
-            { label: 'Add Customer', icon: Users, color: 'from-rose-500 to-red-600', action: () => setActivePage('customers') },
-          ].map((item, idx) => {
-            const Icon = item.icon;
-            return (
-              <motion.button
-                key={item.label}
-                type="button"
-                whileHover={{ y: -3, scale: 1.02 }}
-                whileTap={{ scale: 0.95 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                onClick={item.action}
-                className="group relative p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-xl transition-all text-center sm:text-left flex flex-col items-center sm:items-start justify-between overflow-hidden"
+          {/* SEARCH RESULTS POPOVER */}
+          <AnimatePresence>
+            {globalSearchFocused && globalSearch && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.99 }}
+                transition={{ duration: 0.16 }}
+                className="absolute left-0 right-0 top-full mt-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden z-50 max-h-[480px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-2"
               >
-                <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br ${item.color} text-white flex items-center justify-center shadow-xs sm:shadow-md mb-1.5 sm:mb-3`}>
-                  <Icon className="w-4 h-4" />
+                {globalSearchResults.length > 0 ? (
+                  globalSearchResults.map((result, index) => {
+                    const ResultIcon = result.icon || Smartphone;
+                    return (
+                      <button
+                        key={`${result.kind}-${result.item?.id || result.title}-${index}`}
+                        type="button"
+                        className="w-full flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors text-left group cursor-pointer"
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => handleGlobalSearchSelect(result)}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            result.kind === 'product' ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 border border-teal-200/50 dark:border-teal-800/50' :
+                            result.kind === 'brand' ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 border border-purple-200/50 dark:border-purple-800/50' :
+                            result.kind === 'customer' ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/50 dark:border-rose-800/50' :
+                            result.kind === 'sale' ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200/50 dark:border-blue-800/50' :
+                            'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/50 dark:border-amber-800/50'
+                          }`}>
+                            <ResultIcon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <strong className="block text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-teal-600 dark:group-hover:text-teal-400 truncate">
+                              {result.title}
+                            </strong>
+                            <span className="block text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {result.meta}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/60 dark:border-slate-700/60">
+                          {result.type}
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div role="status" className="flex flex-col items-center justify-center py-8 text-center text-slate-400">
+                    <Search className="w-8 h-8 stroke-[1.5] mb-2 opacity-50" />
+                    <p className="text-sm font-semibold">{isSearchingProducts ? 'Searching...' : 'No matching records found'}</p>
+                    {!isSearchingProducts && <p className="mt-1 text-xs text-slate-500">Try a shorter model name or a customer phone number.</p>}
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+
+        {staff && (
+          <div className="ps-shortcuts flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onCreateSale}
+              className="inline-flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 sm:px-5 lg:flex-none">
+              {saleInProgress ? <ReceiptText size={17} /> : <Plus size={17} />}
+              {saleInProgress ? 'Resume sale' : 'Create sale'}
+            </button>
+            {owner && (
+              <button type="button" onClick={onAddProduct}
+                className="inline-flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-teal-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:px-4 lg:flex-none">
+                <PackagePlus size={17} className="hidden sm:block" />
+                {editingProduct ? 'Edit product' : 'Add product'}
+              </button>
+            )}
+            <div className="relative" onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+            }} onKeyDown={event => {
+              if (event.key === 'Escape') {
+                setMoreOpen(false);
+                moreButton.current?.focus();
+              }
+            }}>
+              <button type="button" ref={moreButton} aria-expanded={moreOpen} aria-label="More actions"
+                onClick={() => setMoreOpen(open => !open)}
+                className="flex h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm hover:border-teal-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                <span className="hidden sm:inline">More</span><ChevronDown size={18} />
+              </button>
+              {moreOpen && (
+                <div className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                  {shortcuts.map(([label, Icon, action]) => (
+                    <button type="button" key={label} onClick={() => { setMoreOpen(false); action(); }}
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
+                      <Icon size={16} className="text-teal-600 dark:text-teal-400" />{label}
+                    </button>
+                  ))}
                 </div>
-                <div className="w-full">
-                  <strong className="text-[11px] sm:text-xs font-bold sm:font-black text-slate-800 dark:text-white group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors block truncate">
-                    {item.label}
-                  </strong>
-                  <span className="hidden sm:block text-[10px] text-slate-400 font-bold mt-0.5">Quick trigger</span>
-                </div>
-              </motion.button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ---------------------------------------------------- */}
-      {/* 2. ELEVATED REDESIGNED KPI CARDS GRID */}
-      {/* ---------------------------------------------------- */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-black uppercase tracking-widest text-slate-400">System Metrics & Stock Health</span>
-        </div>
-
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={{
-            hidden: { opacity: 0 },
-            visible: { opacity: 1, transition: { staggerChildren: 0.05 } }
-          }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5"
-        >
-          {/* Card 1: Today's Sales */}
-          <motion.div
-            variants={{ hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0 } }}
-            whileHover={{ y: -4 }}
-            className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-900/5 hover:border-teal-500/50 transition-all space-y-3 relative overflow-hidden group"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2.5 rounded-2xl bg-teal-500/10 text-teal-600 dark:text-teal-400">
-                  <ShoppingBag className="w-5 h-5" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Sales Today</span>
-              </div>
+              )}
             </div>
+          </div>
+        )}
+      </div>
 
-            <div className="flex items-end justify-between pt-1">
-              <div>
-                <strong className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white block">
-                  <AnimatedCounter value={data.dashboard?.totals?.today_sales || 0} prefix="₹" />
-                </strong>
-                <span className="text-[11px] font-bold text-slate-400 block mt-1">
-                  Today ({data.dashboard?.totals?.today_orders || 0} {data.dashboard?.totals?.today_orders === 1 ? 'order' : 'orders'})
-                </span>
-              </div>
-              <SparklineChart data={salesSparkline} color="#0d9488" />
-            </div>
-
-            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-bold text-slate-400">
-              <span title="Current month sales matching Sales & Profit Ledger">
-                Month: <strong className="text-slate-700 dark:text-slate-200 font-extrabold">{currency(data.dashboard?.totals?.month_sales || 0)}</strong>
+      {staff && (
+        <section aria-label="Business overview" className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
+          {metrics.map(({ page, label, icon: Icon, tone, value, detail }) => (
+            <button key={page} type="button" onClick={() => setActivePage(page)}
+              className="group min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3 text-left shadow-sm transition hover:border-teal-400 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+              <span className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-sm">
+                <span className={'rounded-lg p-1.5 sm:p-2 ' + tone}><Icon size={16} /></span>
+                {label}
+                <ArrowUpRight size={16} className="ml-auto hidden text-slate-400 group-hover:text-teal-600 sm:block" />
               </span>
-              <span title="Total all-time sales matching Sales & Profit Ledger">
-                All-Time: <strong className="text-slate-700 dark:text-slate-200 font-extrabold">{currency(data.dashboard?.totals?.all_time_sales || 0)}</strong>
-              </span>
-            </div>
-          </motion.div>
+              <strong className="mt-3 block text-base font-bold tabular-nums tracking-tight text-slate-950 [overflow-wrap:anywhere] min-[400px]:text-lg dark:text-white sm:text-2xl 2xl:text-3xl">{value}</strong>
+              <span className="mt-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{detail}</span>
+            </button>
+          ))}
+        </section>
+      )}
 
-          {/* Card 2: Pending Payments */}
-          <motion.div
-            variants={{ hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0 } }}
-            whileHover={{ y: -4 }}
-            className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-900/5 hover:border-amber-500/50 transition-all space-y-3 relative overflow-hidden group"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                  <CreditCard className="w-5 h-5" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Pending Dues</span>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 text-[11px] font-black flex items-center gap-1">
-                <Clock className="w-3 h-3" /> Customer Dues
-              </span>
-            </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <div>
-                <strong className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white block">
-                  <AnimatedCounter
-                    value={
-                      role === 'superadmin'
-                        ? (data.dashboard?.totals?.pending_payments || 0)
-                        : (
-                            // For branch staff, strictly display their assigned branch's pending dues, never warehouse
-                            Number(data.shops?.find((s) => String(s.id) === String(session?.shop_id) && s.location_type !== 'warehouse')?.pending || 0)
-                          )
-                    }
-                    prefix="₹"
-                  />
-                </strong>
-                <span className="text-[11px] font-bold text-slate-400 block mt-1">Collectible Balance</span>
-              </div>
-              <SparklineChart data={pendingSparkline} color="#f59e0b" />
-            </div>
-          </motion.div>
-
-          {/* Card 3: Total Stock Units */}
-          <motion.div
-            variants={{ hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0 } }}
-            whileHover={{ y: -4 }}
-            className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-900/5 hover:border-emerald-500/50 transition-all space-y-3 relative overflow-hidden group"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                  <Package className="w-5 h-5" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Total Stock</span>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 text-[11px] font-black">
-                Healthy
-              </span>
-            </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <div>
-                <strong className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white block">
-                  <AnimatedCounter value={data.dashboard?.totals?.total_stock || 0} suffix=" pcs" />
-                </strong>
-                <span className="text-[11px] font-bold text-slate-400 block mt-1">Available Units</span>
-              </div>
-              <SparklineChart data={stockSparkline} color="#10b981" />
-            </div>
-          </motion.div>
-
-          {/* Card 4: Warehouse Stock */}
-          <motion.div
-            variants={{ hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0 } }}
-            whileHover={{ y: -4 }}
-            className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-900/5 hover:border-blue-500/50 transition-all space-y-3 relative overflow-hidden group"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2.5 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                  <Building2 className="w-5 h-5" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Warehouse</span>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 text-[11px] font-black">
-                Central
-              </span>
-            </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <div>
-                <strong className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white block">
-                  <AnimatedCounter value={dashboardWarehouseStock} suffix=" pcs" />
-                </strong>
-                <span className="text-[11px] font-bold text-slate-400 block mt-1">Main Unit Stock</span>
-              </div>
-              <SparklineChart data={[40, 50, 45, 60, 55, 70, 80]} color="#3b82f6" />
-            </div>
-          </motion.div>
-
-          {/* Card 5: Low Stock Alerts */}
-          <motion.div
-            variants={{ hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0 } }}
-            whileHover={{ y: -4 }}
-            onClick={() => setActivePage('low-stock')}
-            className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-900/5 hover:border-rose-500/50 transition-all space-y-3 relative overflow-hidden group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2.5 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                  <AlertTriangle className="w-5 h-5" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Low Stock</span>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-[11px] font-black">
-                Attention Needed
-              </span>
-            </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <div>
-                <strong className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white block">
-                  <AnimatedCounter value={lowStockAlerts.length} suffix=" items" />
-                </strong>
-                <span className="text-[11px] font-bold text-slate-400 block mt-1">Urgent Restock</span>
-              </div>
-              <SparklineChart data={lowStockSparkline} color="#f43f5e" />
-            </div>
-          </motion.div>
-
-          {/* Card 6: Active Shops (Superadmin) / Warehouse Inward Bills (Shopkeeper) */}
-          <motion.div
-            variants={{ hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0 } }}
-            whileHover={{ y: -4 }}
-            onClick={() => setActivePage(role === 'shopkeeper' ? 'warehouse-bills' : 'shops')}
-            className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-900/5 hover:border-cyan-500/50 transition-all space-y-3 relative overflow-hidden group cursor-pointer"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2.5 rounded-2xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
-                  {role === 'shopkeeper' ? <Truck className="w-5 h-5" /> : <Store className="w-5 h-5" />}
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-                  {role === 'shopkeeper' ? 'Warehouse Bills' : 'Branches'}
-                </span>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 text-[11px] font-black">
-                {role === 'shopkeeper' ? 'Inward Dispatches' : 'Active Nodes'}
-              </span>
-            </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <div>
-                <strong className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white block">
-                  {role === 'shopkeeper' ? 'Inward Bills' : <AnimatedCounter value={dashboardShopCount} suffix=" branches" />}
-                </strong>
-                <span className="text-[11px] font-bold text-slate-400 block mt-1">
-                  {role === 'shopkeeper' ? 'View dispatches & invoices →' : 'Operational'}
-                </span>
-              </div>
-              <SparklineChart data={[1, 2, 2, 3, 3, 3, dashboardShopCount || 3]} color="#06b6d4" />
-            </div>
-          </motion.div>
-        </motion.div>
-      </section>
-
-      {/* ---------------------------------------------------- */}
-      {/* 3. SALES OVERVIEW & REVENUE ANALYTICS */}
-      {/* ---------------------------------------------------- */}
       <SalesOverviewChart
         timeframe={timeframe}
         setTimeframe={setTimeframe}
         currency={currency}
         salesOverview={data.dashboard?.salesOverview}
         monthlyComparison={data.dashboard?.monthlyComparison}
+        yearlyComparison={data.dashboard?.yearlyComparison}
       />
 
-      {/* ---------------------------------------------------- */}
-      {/* 4. MANUFACTURING BRAND ANALYTICS HUB */}
-      {/* ---------------------------------------------------- */}
+      {staff && (
+        <div className="flex flex-wrap justify-end gap-x-6 gap-y-2 px-1 text-sm text-slate-600 dark:text-slate-300">
+          <span>Sales this month <strong className="ml-1">{currency(totals.month_sales || 0)}</strong></span>
+          <span>All-time sales <strong className="ml-1">{currency(totals.all_time_sales || 0)}</strong></span>
+        </div>
+      )}
+
       {role === 'superadmin' && data.dashboard?.mfgBrandStats && (
         <ManufacturingBrandAnalyticsHub
           mfgStats={data.dashboard.mfgBrandStats}
@@ -1024,147 +629,143 @@ const RedesignedDashboard = React.memo(function RedesignedDashboard({
         />
       )}
 
-      {/* ---------------------------------------------------- */}
-      {/* 5. SHOP PERFORMANCE & LOW STOCK ALERT CARDS */}
-      {/* ---------------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Shop Branch Performance Widget */}
-        <section className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xl shadow-slate-900/5 backdrop-blur-xl space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Branch Intelligence</span>
-              <h3 className="text-lg font-black text-slate-800 dark:text-white">Shop Branch Performance</h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActivePage('shops')}
-              className="text-xs font-bold text-teal-600 hover:text-teal-700 dark:text-teal-400 flex items-center gap-1"
-            >
-              View Shops <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
-            {dashboardBranchPerformance.length ? (
-              dashboardBranchPerformance.map((shop) => (
-                <div
-                  key={shop.id}
-                  className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all hover:border-teal-500/40"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center font-bold">
-                      <Store className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <strong className="text-sm font-black text-slate-800 dark:text-white block">{shop.name}</strong>
-                      <span className="text-xs text-slate-400 font-bold block">{shop.area}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4 text-xs font-bold">
-                    <div className="text-right">
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Stock</span>
-                      <span className="text-slate-900 dark:text-white font-extrabold">{shop.stock} pcs</span>
-                    </div>
-                    <div className="text-right border-l border-slate-200 dark:border-slate-700 pl-4">
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Sales Today</span>
-                      <span className="text-teal-600 dark:text-teal-400 font-black">{currency(shop.sales_today)}</span>
-                    </div>
-                  </div>
+      {staff && (
+        <div className={owner ? 'grid grid-cols-1 lg:grid-cols-2 gap-4' : ''}>
+          {owner && (
+            <section className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
+                <div>
+                  <h3 className="text-lg font-black text-slate-800 dark:text-white">Branch performance ({dashboardShopCount})</h3>
                 </div>
-              ))
-            ) : (
-              <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
-                <Store className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-500">No branch shops registered yet</p>
                 <button
                   type="button"
                   onClick={() => setActivePage('shops')}
-                  className="mt-3 px-3.5 py-1.5 rounded-xl bg-teal-600 text-white font-bold text-xs"
+                  className="text-xs font-bold text-teal-600 hover:text-teal-700 dark:text-teal-400 flex items-center gap-1"
                 >
-                  + Add First Branch
+                  View Shops <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
-          </div>
-        </section>
 
-        {/* Low Stock Alert Cards Widget */}
-        <section className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xl shadow-slate-900/5 backdrop-blur-xl space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-widest text-rose-500">Urgent Inventory Alerts</span>
-              <h3 className="text-lg font-black text-slate-800 dark:text-white">Low Stock Center</h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActivePage('low-stock')}
-              className="text-xs font-bold text-rose-600 hover:text-rose-700 dark:text-rose-400 flex items-center gap-1 cursor-pointer"
-            >
-              Manage Stock <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
-            {lowStockAlerts.length ? (
-              lowStockAlerts.map((item) => {
-                const isCritical = Number(item.quantity) <= 2;
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
-                      isCritical
-                        ? 'bg-rose-50/60 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60'
-                        : 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-bold ${
-                        isCritical ? 'bg-rose-500 text-white' : 'bg-amber-500 text-white'
-                      }`}>
-                        <AlertTriangle className="w-4 h-4" />
+              <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                {dashboardBranchPerformance.length ? (
+                  dashboardBranchPerformance.map((shop) => (
+                    <div
+                      key={shop.id}
+                      className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all hover:border-teal-500/40"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center font-bold">
+                          <Store className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <strong className="text-sm font-black text-slate-800 dark:text-white block">{shop.name}</strong>
+                          <span className="text-xs text-slate-400 font-bold block">{shop.area}</span>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <strong className="text-xs font-black text-slate-900 dark:text-white truncate block">
-                          {productName(item)}
-                        </strong>
-                        <span className="text-[11px] text-slate-500 font-bold block truncate">
-                          {joinUniqueText([item.shop_name, item.brand], 'Standard Model')}
-                        </span>
+
+                      <div className="flex items-center gap-4 text-xs font-bold">
+                        <div className="text-right">
+                          <span className="text-xs text-slate-500 dark:text-slate-400 block">Stock</span>
+                          <span className="text-slate-900 dark:text-white font-extrabold">{shop.stock} pcs</span>
+                        </div>
+                        <div className="text-right border-l border-slate-200 dark:border-slate-700 pl-4">
+                          <span className="text-xs text-slate-500 dark:text-slate-400 block">Sales Today</span>
+                          <span className="text-teal-600 dark:text-teal-400 font-black">{currency(shop.sales_today)}</span>
+                        </div>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
-                        isCritical ? 'bg-rose-200 text-rose-800' : 'bg-amber-200 text-amber-800'
-                      }`}>
-                        {item.quantity} left
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const prod = data.products.find(p => Number(p.id) === Number(item.product_id));
-                          setSelectedProductDetails(prod || { ...item, id: item.product_id });
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs shadow-xs hover:bg-slate-50"
-                      >
-                        Reorder
-                      </button>
-                    </div>
+                  ))
+                ) : (
+                  <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
+                    <Store className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-xs font-bold text-slate-500">No branch shops registered yet</p>
+                    <button
+                      type="button"
+                      onClick={() => setActivePage('shops')}
+                      className="mt-3 px-3.5 py-1.5 rounded-xl bg-teal-600 text-white font-bold text-xs"
+                    >
+                      + Add First Branch
+                    </button>
                   </div>
-                );
-              })
-            ) : (
-              <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">All models are sufficiently stocked</p>
+                )}
               </div>
-            )}
-          </div>
-        </section>
-      </div>
+            </section>
+          )}
 
+          {/* Low Stock Alert Cards Widget */}
+          <section className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div>
+                <h3 className="text-lg font-black text-slate-800 dark:text-white">Low stock preview</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePage('low-stock')}
+                className="text-xs font-bold text-rose-600 hover:text-rose-700 dark:text-rose-400 flex items-center gap-1 cursor-pointer"
+              >
+                View all <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
+            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+              {lowStockAlerts.length ? (
+                lowStockAlerts.map((item) => {
+                  const isCritical = Number(item.quantity) <= 2;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-3 rounded-2xl border transition-all flex flex-wrap items-center justify-between gap-3 ${
+                        isCritical
+                          ? 'bg-rose-50/60 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60'
+                          : 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-bold ${
+                          isCritical ? 'bg-rose-500 text-white' : 'bg-amber-500 text-white'
+                        }`}>
+                          <AlertTriangle className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <strong className="text-xs font-black text-slate-900 dark:text-white truncate block">
+                            {productName(item)}
+                          </strong>
+                          <span className="text-[11px] text-slate-500 font-bold block truncate">
+                            {joinUniqueText([item.shop_name, item.brand], 'Standard Model')}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
+                          isCritical ? 'bg-rose-200 text-rose-800' : 'bg-amber-200 text-amber-800'
+                        }`}>
+                          {item.quantity} left
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const prod = data.products?.find(p => Number(p.id) === Number(item.product_id));
+                            setSelectedProductDetails(prod || { ...item, id: item.product_id });
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs shadow-xs hover:bg-slate-50"
+                        >
+                          Details
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300">No low stock alerts to preview</p>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 });

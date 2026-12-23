@@ -1055,14 +1055,70 @@ function buildMonthlySalesComparison(rows, todayDate, previousMonthStart) {
   });
   const matched = series[daysCompared - 1];
   const orderChange = matched.currentOrders - matched.previousOrders;
+  const salesChange = money(matched.currentSales - matched.previousSales);
   return {
     month, previousMonth, todayDay, previousDays, daysCompared, series,
+    salesChange,
+    salesChangePct: matched.previousSales > 0 ? (salesChange / matched.previousSales) * 100 : null,
     currentOrders: current.orders,
     previousOrders: previous.orders,
     currentSales: money(current.sales),
     previousSales: money(previous.sales),
     orderChange,
     orderChangePct: matched.previousOrders > 0 ? (orderChange / matched.previousOrders) * 100 : null,
+  };
+}
+
+function buildYearlySalesComparison(rows, todayDate) {
+  const [year, currentMonth, currentDay] = todayDate.split('-').map(Number);
+  const previousYear = year - 1;
+  const lastPriorDay = new Date(Date.UTC(previousYear, currentMonth, 0)).getUTCDate();
+  const priorCutoff = previousYear + todayDate.slice(4, 8) + String(Math.min(currentDay, lastPriorDay)).padStart(2, '0');
+  const series = Array.from({ length: 12 }, (_, index) => ({
+    month: index + 1,
+    currentOrders: index < currentMonth ? 0 : null,
+    currentSales: index < currentMonth ? 0 : null,
+    previousOrders: 0,
+    previousSales: 0,
+  }));
+  let previousOrdersToDate = 0;
+  let previousSalesToDate = 0;
+  for (const row of rows) {
+    const point = series[Number(row.day.slice(5, 7)) - 1];
+    const orders = Number(row.orders || 0);
+    const sales = Number(row.sales || 0);
+    if (row.day.startsWith(previousYear + '-')) {
+      if (row.day <= priorCutoff) {
+        previousOrdersToDate += orders;
+        previousSalesToDate += sales;
+      }
+      point.previousOrders += orders;
+      point.previousSales += sales;
+    } else if (row.day.startsWith(year + '-') && row.day <= todayDate) {
+      point.currentOrders += orders;
+      point.currentSales += sales;
+    }
+  }
+  const sum = key => series.reduce((total, point) => total + (point[key] ?? 0), 0);
+  const currentOrders = sum('currentOrders');
+  const orderChange = currentOrders - previousOrdersToDate;
+  const currentSales = money(sum('currentSales'));
+  const salesChange = money(currentSales - money(previousSalesToDate));
+  return {
+    year, previousYear, todayDate, priorCutoff,
+    currentOrders,
+    previousOrders: sum('previousOrders'),
+    currentSales,
+    previousSales: money(sum('previousSales')),
+    salesChange,
+    salesChangePct: previousSalesToDate > 0 ? (salesChange / previousSalesToDate) * 100 : null,
+    orderChange,
+    orderChangePct: previousOrdersToDate > 0 ? (orderChange / previousOrdersToDate) * 100 : null,
+    series: series.map(point => ({
+      ...point,
+      currentSales: point.currentSales === null ? null : money(point.currentSales),
+      previousSales: money(point.previousSales),
+    })),
   };
 }
 
@@ -1123,7 +1179,8 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
     `, shopId ? [shopId, shopId, todayDate, shopId, todayDate, shopId, monthStart, shopId, monthStart, shopId, shopId] : [todayDate, todayDate, monthStart, monthStart]),
         allRecords(`
       SELECT st.id, sh.name AS shop_name, p.id AS product_id, p.name AS product_name, p.short_name AS product_short_name, p.brand,
-        ${visibleStockSql} AS quantity, sh.low_stock_threshold
+        ${visibleStockSql} AS quantity, COALESCE(sh.low_stock_threshold, 4) AS low_stock_threshold,
+        COUNT(*) OVER () AS alert_count
       FROM stock st
       JOIN shops sh ON sh.id = st.shop_id
       JOIN products p ON p.id = st.product_id
@@ -1303,14 +1360,17 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
     };
   });
 
-  const monthlyRows = await allRecords(`
+  const previousYearStart = (Number(todayDate.slice(0, 4)) - 1) + '-01-01';
+  const dailySalesRows = await allRecords(`
     SELECT ${dateExpr}::text AS day, SUM(sa.total_amount) AS sales, COUNT(*) AS orders
     FROM sales sa
     WHERE ${dateExpr} BETWEEN ?::date AND ?::date
       AND sa.status NOT IN ('cancelled', 'void') ${shopId ? 'AND sa.shop_id = ?' : ''}
     GROUP BY 1
-  `, shopId ? [previousMonthStart, todayDate, shopId] : [previousMonthStart, todayDate]);
+  `, shopId ? [previousYearStart, todayDate, shopId] : [previousYearStart, todayDate]);
+  const monthlyRows = dailySalesRows.filter(row => row.day >= previousMonthStart);
   const monthlyComparison = buildMonthlySalesComparison(monthlyRows, todayDate, previousMonthStart);
+  const yearlyComparison = buildYearlySalesComparison(dailySalesRows, todayDate);
 
   const monthlyData = ['Week 1', 'Week 2', 'Week 3', 'Week 4'].map(label => ({ label, sales: 0, orders: 0 }));
   for (const row of monthlyRows) {
@@ -1330,6 +1390,7 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
 
   res.json({
     totals,
+    lowStockCount: Number(lowStock[0]?.alert_count || 0),
     lowStock,
     shopWise,
     topProducts,
@@ -1340,6 +1401,7 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
     },
     salesOverview,
     monthlyComparison,
+    yearlyComparison,
     mfgBrandStats: {
       products: mfgProducts,
       stockAndValue: mfgStockAndValue,
@@ -3582,6 +3644,12 @@ app.get('/api/stock', authenticateToken, requireShopStaff, async (req, res) => {
     // Only show active products in the live stock list
     const where = ['p.is_active = 1'];
     const whereParams = [];
+    if (hasQueryValue(req.query.productId)) {
+      const productId = Number(req.query.productId);
+      if (!Number.isSafeInteger(productId) || productId <= 0) return res.status(400).json({ error: 'Invalid product' });
+      where.push('p.id = ?');
+      whereParams.push(productId);
+    }
     if (hasQueryValue(req.query.colour)) {
       where.push('LOWER(TRIM(ib.colour)) = LOWER(TRIM(?))');
       whereParams.push(String(req.query.colour).trim());
@@ -7662,6 +7730,15 @@ app.get('/api/pending-payments', authenticateToken, requireShopStaff, async (req
     GROUP BY c.id, c.name, c.mobile, c.address, c.shop_id, sh.id, sh.name, sh.area, sh.address, sh.phone
     HAVING (${netBalanceSql}) > 0
   `;
+  // Group each account by its earliest unpaid invoice before pagination.
+  const nextDue = "MIN(NULLIF(LEFT(sa.due_date::text, 10), '')::date) FILTER (WHERE sa.status NOT IN ('cancelled', 'void') AND sa.pending_amount > 0)";
+  const todayIST = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date";
+  const dueFilters = new Map([
+    ['overdue', `< ${todayIST}`], ['due_today', `= ${todayIST}`],
+    ['upcoming', `> ${todayIST}`], ['undated', 'IS NULL'],
+  ]);
+  const condition = dueFilters.get(req.query.dueStatus);
+  const filteredSql = condition ? `${baseSql} AND ${nextDue} ${condition}` : baseSql;
   const [rows, summaryRow] = await Promise.all([
     runPaginatedList({
       dataSql: `
@@ -7681,7 +7758,7 @@ app.get('/api/pending-payments', authenticateToken, requireShopStaff, async (req
         GREATEST(0, ${netBalanceSql}) AS pending_amount,
         COALESCE(c.opening_balance, 0) AS opening_balance,
         GREATEST(0, -1 * (${netBalanceSql})) AS advance_balance,
-        (ARRAY_AGG(sa.due_date ORDER BY ${groupOrderSql}) FILTER (WHERE sa.id IS NOT NULL))[1] AS due_date,
+          (${nextDue})::text AS due_date,
         COALESCE(JSON_AGG(JSON_BUILD_OBJECT(
           'id', sa.id,
           'invoice_number', COALESCE(sa.invoice_number, 'INV-' || LPAD(sa.id::TEXT, 6, '0')),
@@ -7725,10 +7802,10 @@ app.get('/api/pending-payments', authenticateToken, requireShopStaff, async (req
           'expenses', COALESCE(se.expenses, '[]'::json),
           'payments', COALESCE(pm.payments, '[]'::json)
         ) ORDER BY ${groupOrderSql}) FILTER (WHERE sa.id IS NOT NULL), '[]'::json) AS items
-      ${baseSql}
-      ORDER BY pending_amount DESC
+      ${filteredSql}
+      ORDER BY due_date ASC NULLS LAST, pending_amount DESC, c.id
     `,
-      countSql: `SELECT COUNT(*) AS total FROM (SELECT 1 ${baseSql}) counted`,
+      countSql: `SELECT COUNT(*) AS total FROM (SELECT 1 ${filteredSql}) counted`,
       params,
       pagination,
       totalKey: 'totalPendingCustomers',
@@ -7737,9 +7814,14 @@ app.get('/api/pending-payments', authenticateToken, requireShopStaff, async (req
       SELECT 
         COALESCE(SUM(customer_pending), 0) AS total_pending_amount,
         COALESCE(COUNT(*), 0) AS total_customers,
+        COUNT(*) FILTER (WHERE next_due < ${todayIST}) AS overdue,
+        COUNT(*) FILTER (WHERE next_due = ${todayIST}) AS due_today,
+        COUNT(*) FILTER (WHERE next_due > ${todayIST}) AS upcoming,
+        COUNT(*) FILTER (WHERE next_due IS NULL) AS undated,
         COALESCE(SUM(total_invoices), 0) AS total_pending_invoices
       FROM (
         SELECT 
+          ${nextDue} AS next_due,
           GREATEST(0, ${netBalanceSql}) AS customer_pending,
           COUNT(DISTINCT CASE WHEN sa.status NOT IN ('cancelled', 'void') AND sa.pending_amount > 0 THEN sa.id END) AS total_invoices
         ${baseSql}
@@ -7750,6 +7832,10 @@ app.get('/api/pending-payments', authenticateToken, requireShopStaff, async (req
   rows.summary = {
     totalPendingAmount: Number(summaryRow?.total_pending_amount || 0),
     totalCustomers: Number(summaryRow?.total_customers || rows.total || 0),
+    overdueCustomers: Number(summaryRow?.overdue || 0),
+    dueTodayCustomers: Number(summaryRow?.due_today || 0),
+    upcomingCustomers: Number(summaryRow?.upcoming || 0),
+    undatedCustomers: Number(summaryRow?.undated || 0),
     totalPendingInvoices: Number(summaryRow?.total_pending_invoices || 0),
   };
   res.json(rows);
@@ -9795,10 +9881,11 @@ app.get('/api/debit-notes', authenticateToken, requireShopStaff, async (req, res
 
     const rows = await runPaginatedList({
       dataSql: `
-        SELECT dn.*, s.name AS supplier_name,
+        SELECT dn.*, s.name AS supplier_name, pb.bill_number AS original_bill_number,
           (SELECT COUNT(*) FROM debit_note_items dni WHERE dni.debit_note_id = dn.id) AS item_count
         FROM debit_notes dn
         LEFT JOIN suppliers s ON s.id = dn.supplier_id
+      LEFT JOIN purchase_bills pb ON pb.id = dn.purchase_bill_id AND pb.shop_id = dn.shop_id
         WHERE ${where.join(' AND ')}
         ORDER BY dn.return_date DESC, dn.id DESC
       `,

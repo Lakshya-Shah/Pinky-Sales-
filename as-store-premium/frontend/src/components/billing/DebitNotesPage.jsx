@@ -717,7 +717,7 @@ export default function DebitNotesPage({
           <div style={{ fontSize: 12, marginTop: 6 }}>Click "New Return" to record a purchase return.</div>
         </div>
       ) : (
-        <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 2px 12px rgba(15,23,42,0.06)' }}>
+        <div className="ps-scroll" style={{ background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 2px 12px rgba(15,23,42,0.06)' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ background: '#f8fafc' }}>
@@ -744,7 +744,8 @@ export default function DebitNotesPage({
                   <tr style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s' }}
                     onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
                     onMouseLeave={e => e.currentTarget.style.background = '#fff'}>
-                    <td style={{ padding: '11px 14px', fontFamily: 'monospace', fontWeight: 800, color: '#ea580c', fontSize: 12 }}>{dn.debit_note_number}</td>
+                    <td style={{ padding: '11px 14px', fontFamily: 'monospace', fontWeight: 800, color: '#ea580c', fontSize: 12 }}>{dn.debit_note_number}
+                      <small className="ps-ref">{dn.original_bill_number ? 'Bill ' + dn.original_bill_number : dn.purchase_bill_id ? 'Bill ID ' + dn.purchase_bill_id : 'No linked bill'}</small></td>
                     <td style={{ padding: '11px 14px', fontWeight: 700, color: '#0f172a' }}>{dn.supplier_name || <span style={{ color: '#94a3b8', fontWeight: 400 }}>No vendor</span>}</td>
                     <td style={{ padding: '11px 14px', color: '#475569' }}>{formatDMY(dn.return_date)}</td>
                     <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 800, color: '#ea580c', fontSize: 14 }}>{currency(dn.amount)}</td>
@@ -944,6 +945,7 @@ export default function DebitNotesPage({
                 <div>
                   <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0f172a' }}>Delete Debit Note?</h3>
                   <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{deleteConfirmNote.debit_note_number} · {currency(deleteConfirmNote.amount)}</div>
+                  {deleteConfirmNote.original_bill_number && <p>Original bill {deleteConfirmNote.original_bill_number}</p>}
                 </div>
               </div>
 

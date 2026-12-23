@@ -911,12 +911,12 @@ export default function ModelsPage({
                       </span>
                       {compatibleList.length > 0 ? (
                         <div className="flex flex-wrap gap-1 items-center">
-                          {compatibleList.slice(0, 2).map((dev, idx) => (
-                            <span key={idx} className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-600 text-[10px] font-semibold max-w-[130px] truncate">
+                          {compatibleList.slice(0, 3).map((dev, idx) => (
+                            <span key={idx} className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-600 text-xs font-semibold max-w-[180px] truncate">
                               {dev}
                             </span>
                           ))}
-                          {compatibleList.length > 2 && (
+                          {compatibleList.length > 3 && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -926,7 +926,7 @@ export default function ModelsPage({
                               className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-600 text-[10px] font-bold transition-colors cursor-pointer"
                               title="Click to view all compatible devices"
                             >
-                              +{compatibleList.length - 2} more
+                              +{compatibleList.length - 3} more
                             </button>
                           )}
                         </div>
@@ -1055,7 +1055,7 @@ export default function ModelsPage({
       ) : (
         /* Table View */
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="ps-scroll">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider text-[10px]">

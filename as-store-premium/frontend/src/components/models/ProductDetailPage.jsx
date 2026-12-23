@@ -275,7 +275,7 @@ export default function ProductDetailPage({
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (isZoomModalOpen) setIsZoomModalOpen(false);
+        if (isZoomModalOpen) { e.preventDefault(); setIsZoomModalOpen(false); }
         else if (onBack) onBack();
       }
     };
@@ -647,7 +647,7 @@ export default function ProductDetailPage({
               </div>
 
               {/* Multi-Supplier Batches Table */}
-              <div className="overflow-x-auto">
+              <div className="ps-scroll">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200/80 dark:border-slate-700/80 text-[10px] uppercase font-extrabold text-slate-400 tracking-wider">
@@ -875,7 +875,7 @@ export default function ProductDetailPage({
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Search compatible models (e.g. C55, C65, F23)..."
+                  aria-label="Search compatible phones" placeholder="Search compatible models (e.g. C55, C65, F23)..."
                   value={compatSearch}
                   onChange={(e) => setCompatSearch(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-slate-400 transition-all"
@@ -892,7 +892,7 @@ export default function ProductDetailPage({
                       key={idx}
                       type="button"
                       onClick={() => copyToClipboard(modelName, `m_${idx}`)}
-                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold shadow-2xs cursor-pointer transition-all hover:scale-105 active:scale-95 flex items-center gap-1.5"
+                      className="ps-compat px-3 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold shadow-2xs cursor-pointer transition-all hover:scale-105 active:scale-95 flex items-center gap-1.5"
                       title="Click to copy model name"
                     >
                       <Smartphone className="w-3.5 h-3.5 text-slate-400" />
@@ -926,7 +926,7 @@ export default function ProductDetailPage({
               <div className="p-6 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-2xl text-center text-xs text-slate-400 font-medium">
                 {compatSearch
                   ? `No models matching "${compatSearch}"`
-                  : 'Universal compatibility'}
+                  : 'No compatibility information listed'}
               </div>
             )}
           </div>

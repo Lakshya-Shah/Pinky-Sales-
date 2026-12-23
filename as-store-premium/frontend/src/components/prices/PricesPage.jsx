@@ -1,3 +1,4 @@
+import { PriceEditor } from '../shared/WorkspaceTools';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Download, 
@@ -197,6 +198,7 @@ export default function PricesPage({
   onPageChange = () => {},
   onPageSizeChange = () => {},
   onViewDetails = () => {},
+  onSavePrice,
   onEditProduct = () => {},
   onCloneProduct = () => {},
   onDeleteProduct = () => {},
@@ -842,7 +844,7 @@ export default function PricesPage({
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-rose-700'
               }`}
               title={hideCost ? "Cost Price is hidden (Filter active) — Click to show" : "Cost Price is visible — Click to hide"}
-              aria-label="Hide Cost"
+              aria-pressed={!hideCost} aria-label="Show cost prices"
             >
               {hideCost ? (
                 <EyeOff className="w-3.5 h-3.5 text-rose-600" />
@@ -862,7 +864,7 @@ export default function PricesPage({
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-indigo-700'
             }`}
             title={hideWholesale ? "Wholesale Price is hidden (Filter active) — Click to show" : "Wholesale Price is visible — Click to hide"}
-            aria-label="Hide Wholesale"
+            aria-pressed={!hideWholesale} aria-label="Show wholesale prices"
           >
             {hideWholesale ? (
               <EyeOff className="w-3.5 h-3.5 text-indigo-600" />
@@ -1060,7 +1062,7 @@ export default function PricesPage({
                   </div>
                   
                   {/* Column 2: Aligned Stock & Pricing details (lg:col-span-5) */}
-                  <div className={`w-full lg:col-span-5 grid ${hasPurchase ? 'grid-cols-4' : 'grid-cols-3'} gap-2 text-right pr-0 lg:pr-4 border-b lg:border-b-0 pb-3 lg:pb-0 lg:border-r border-slate-200/60 h-full py-1 items-center`}>
+                  <div className={`ps-pricing w-full lg:col-span-5 grid ${hasPurchase ? 'grid-cols-4' : 'grid-cols-3'} gap-2 text-right pr-0 lg:pr-4 border-b lg:border-b-0 pb-3 lg:pb-0 lg:border-r border-slate-200/60 h-full py-1 items-center`}>
                     {/* Available Stock with Interactive Quick Click Trigger */}
                     <div className="flex flex-col justify-center items-end">
                       <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block" title={`Stock in ${currentShopLabel}`}>
@@ -1149,7 +1151,8 @@ export default function PricesPage({
                     {/* Sale Price */}
                     <div className="flex flex-col justify-center">
                       <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Sale</span>
-                      <span className="text-sm font-black text-emerald-700 mt-0.5">{priceLabel(product.sale_price)}</span>
+                      <PriceEditor product={product} priceLabel={priceLabel}
+                        onSave={isSuperAdmin || isShopkeeper || role === 'admin' ? onSavePrice : null} />
                     </div>
                   </div>
 

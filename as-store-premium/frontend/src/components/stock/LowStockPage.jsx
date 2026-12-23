@@ -289,7 +289,7 @@ export default function LowStockPage({
       initialCol = prod.colour;
     }
     setRestockColour(initialCol);
-    setRestockQuantity(10);
+    setRestockQuantity(Math.max(1, 10 - Number(prod.effectiveQuantity || 0)));
     setRestockCostPrice(prod.purchase_price || prod.avg_cost_price || '');
     setRestockNote('Low stock reorder replenishment');
   };
@@ -411,7 +411,7 @@ export default function LowStockPage({
               Low & Out of Stock Alerts
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl font-medium">
-              Monitor items below low-stock thresholds, review vendor contacts, and reorder stock with one click.
+          Lowest stock first. Suggested quantities bring each item to 10 units. Review the location and colour before adding stock.
             </p>
           </div>
 
@@ -575,7 +575,7 @@ export default function LowStockPage({
             message="No products currently meet the selected low-stock or out-of-stock criteria." 
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="ps-scroll">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
@@ -650,6 +650,7 @@ export default function LowStockPage({
                           <span className={`w-2 h-2 rounded-full ${statusDetails.dotClass}`} />
                           {statusDetails.label}
                         </div>
+                        <small className="mt-1 block whitespace-nowrap text-xs font-semibold text-teal-700">Suggested +{Math.max(0, 10 - qty)} pcs</small>
                       </td>
 
                       {/* Color-wise Breakdown */}

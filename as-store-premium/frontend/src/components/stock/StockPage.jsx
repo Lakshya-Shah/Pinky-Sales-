@@ -330,7 +330,10 @@ const StockTableRow = React.memo(function StockTableRow({
               }));
               setColorSplitQuantities({});
               setIsSetStockOpen(true);
-              window.scrollTo({ top: 120, behavior: 'smooth' });
+                    requestAnimationFrame(() => {
+                      const target = document.getElementById('stock-adjustment-panel');
+                      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    });
             }}
             className="px-2.5 py-1.5 text-xs bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-extrabold rounded-xl shadow-xs active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
           >
@@ -452,7 +455,9 @@ export default function StockPage({
   // Collapsible sections toggle states
   const [showCost, setShowCost] = useState(false);
   const [isSetStockOpen, setIsSetStockOpen] = useState(false);
-  const [isAddProductOpen, setIsAddProductOpen] = useState(false);
+  const [isAddProductOpen, setIsAddProductOpen] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('action') === 'add-product'
+  );
   const [isReferenceOpen, setIsReferenceOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
@@ -892,7 +897,10 @@ export default function StockPage({
   const selectedProductDetails = (allCatalogList || []).find((p) => String(p.id || p.product_id) === String(forms.stock.product_id))
     || (data.products || []).find((p) => String(p.id) === String(forms.stock.product_id));
   const selectedLocation = data.shops.find((location) => String(location.id) === String(shopId));
-  const isWarehouseScope = role === 'superadmin' && selectedLocation?.location_type === 'warehouse';
+  const adjustmentShopId = forms.stock.shop_id || shopId || data.warehouse?.id || data.shops?.[0]?.id;
+  const adjustmentShop = data.shops.find(s => String(s.id) === String(adjustmentShopId))
+    || (String(data.warehouse?.id) === String(adjustmentShopId) ? data.warehouse : null);
+  const isWarehouseScope = role === 'superadmin' && adjustmentShop?.location_type === 'warehouse';
   const stockFormTitle = role === 'shopkeeper'
     ? 'Set My Stock Quantity'
     : isWarehouseScope
@@ -905,42 +913,33 @@ export default function StockPage({
       : 'Owner stock';
   const assignedQuantityLabel = role === 'shopkeeper' ? 'My assigned stock' : 'Assigned stock';
 
-  // Determine current stock item metrics for selected product
-  const getStockMetricPreview = () => {
-    if (!forms.stock.product_id) return null;
-    const matches = stockWithOwnership.filter(item => String(item.product_id) === String(forms.stock.product_id));
-    if (matches.length > 0) {
-      return matches.reduce((total, item) => ({
-        quantity: total.quantity + Number(item.quantity || 0),
-        owner_quantity: total.owner_quantity + Number(item.owner_quantity || 0),
-        my_quantity: total.my_quantity + Number(item.my_quantity || 0),
-        shopkeeper_quantity: total.shopkeeper_quantity + Number(item.shopkeeper_quantity || 0),
-      }), { quantity: 0, owner_quantity: 0, my_quantity: 0, shopkeeper_quantity: 0 });
-    }
-
-    // Fallback to allCatalogList / data.products / data.catalog when product is not in the currently loaded paginated stock page
-    const productRecord = (allCatalogList || []).find((p) => String(p.id || p.product_id) === String(forms.stock.product_id))
-      || (data.products || []).find((p) => String(p.id) === String(forms.stock.product_id))
-      || (data.catalog || []).find((p) => String(p.id) === String(forms.stock.product_id));
-
-    if (productRecord) {
-      const qty = Number(
-        isWarehouseScope
-          ? (productRecord.warehouse_stock ?? productRecord.available_stock ?? productRecord.quantity ?? 0)
-          : (productRecord.available_stock ?? productRecord.quantity ?? 0)
-      );
-      const ownerQty = Number(productRecord.warehouse_stock ?? productRecord.owner_quantity ?? productRecord.quantity ?? 0);
-      return {
-        quantity: qty,
-        owner_quantity: ownerQty,
-        my_quantity: Number(productRecord.my_quantity || 0),
-        shopkeeper_quantity: Number(productRecord.shopkeeper_quantity || 0),
-      };
-    }
-
-    return { quantity: 0, owner_quantity: 0, my_quantity: 0, shopkeeper_quantity: 0 };
-  };
-  const stockPreview = getStockMetricPreview();
+  // An adjustment may target a location other than the one in the inventory list.
+  const [preview, setPreview] = useState(null);
+  const previewKey = isSetStockOpen && !saving && adjustmentShopId && forms.stock.product_id
+    ? new URLSearchParams({ shopId: adjustmentShopId, productId: forms.stock.product_id, page: 1, limit: 1 }).toString()
+    : '';
+  useEffect(() => {
+    let active = true;
+    setPreview(null);
+    if (!previewKey) return;
+    api('/stock?' + previewKey, { cache: 'no-store' }).then(result => {
+      if (!active) return;
+      const rows = Array.isArray(result) ? result : result.data;
+      const row = rows[0];
+      if (row && (String(row.shop_id) !== String(adjustmentShopId) || String(row.product_id) !== String(forms.stock.product_id))) {
+        throw new Error('Stock location mismatch');
+      }
+      setPreview({ key: previewKey, stock: row || { quantity: 0 } });
+    }).catch(() => {
+      if (active) setPreview({ key: previewKey, error: true });
+    });
+    return () => { active = false; };
+  }, [previewKey, api, adjustmentShopId, forms.stock.product_id]);
+  const stockPreview = preview?.key === previewKey ? preview.stock : null;
+  const adjustmentQty = Number(forms.stock.quantity || 0);
+  const startingQty = Number(stockPreview?.quantity);
+  const projectedQty = adjustmentMode === 'set' ? adjustmentQty
+    : startingQty + (adjustmentMode === 'deduct' ? -adjustmentQty : adjustmentQty);
 
   // Filtered products list for model picker modal
   const filteredModelPickerProducts = useMemo(() => {
@@ -1287,7 +1286,7 @@ export default function StockPage({
 
       {/* Grid of Main Actions: Set Stock Form (Collapsible via isSetStockOpen) */}
       {isSetStockOpen && (
-        <section style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '24px', marginBottom: '24px', position: 'relative', zIndex: 30 }}>
+        <section id="stock-adjustment-panel" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '24px', marginBottom: '24px', position: 'relative', zIndex: 30 }}>
           <div className="flex items-center justify-between px-2">
             <span className="text-xs font-black uppercase tracking-wider text-teal-700 flex items-center gap-1.5">
               <Zap size={14} /> Quick Stock Level Adjustment
@@ -1314,7 +1313,7 @@ export default function StockPage({
           } 
           onSubmit={(e) => {
             if (e && typeof e.preventDefault === 'function') e.preventDefault();
-            const targetShopId = forms.stock?.shop_id || shopId || data.warehouse?.id || data.shops?.[0]?.id;
+            const targetShopId = adjustmentShopId;
             const payload = {
               ...forms.stock,
               shop_id: targetShopId,
@@ -1339,7 +1338,7 @@ export default function StockPage({
         >
           <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-            <div style={{ flex: 1, minWidth: '280px' }}>
+            <div style={{ flex: 1, minWidth: 'min(100%, 280px)' }}>
               <SearchableCombobox
                 id="adjust-stock-product-select"
                 label="Select Product to Update *"
@@ -1357,11 +1356,11 @@ export default function StockPage({
               <div style={{ minWidth: '220px' }}>
                 <Select
                   label="Target Inventory Location"
-                  value={forms.stock.shop_id || shopId || (data.warehouse?.id ? String(data.warehouse.id) : (data.shops?.[0]?.id ? String(data.shops[0].id) : ''))}
+                  value={String(adjustmentShopId || '')}
                   onChange={(v) => setForms((prev) => ({ ...prev, stock: { ...prev.stock, shop_id: v } }))}
                   options={[
                     ...(data.warehouse ? [[String(data.warehouse.id), `🏢 Warehouse (${data.warehouse.name || 'Central'})`]] : []),
-                    ...(data.shops || []).map(s => [String(s.id), `🏪 Shop: ${s.name}`])
+                    ...(data.shops || []).filter(s => String(s.id) !== String(data.warehouse?.id)).map(s => [String(s.id), `🏪 Shop: ${s.name}`])
                   ]}
                 />
               </div>
@@ -1396,11 +1395,15 @@ export default function StockPage({
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div>
                     <span style={{ fontSize: '11.5px', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: '700' }}>Current Warehouse Metrics</span>
-                    <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
+                    {!stockPreview ? (
+                      <div role="status" className="text-sm text-slate-600">
+                        {preview?.key === previewKey && preview.error ? 'Stock unavailable for this location. Refresh before adjusting.' : 'Checking location stock…'}
+                      </div>
+                    ) : <div style={{ display: 'flex', gap: '16px', marginTop: '4px', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '13.5px', color: '#1e293b' }}>Total Available: <b style={{ color: '#0d9488', fontWeight: '800' }}>{stockPreview?.quantity || 0} pcs</b></span>
                       <span style={{ fontSize: '13px', color: '#475569' }}>{ownerQuantityLabel}: <b style={{ color: '#0f172a' }}>{stockPreview?.owner_quantity || 0}</b></span>
                       <span style={{ fontSize: '13px', color: '#475569' }}>{assignedQuantityLabel}: <b style={{ color: '#0f172a' }}>{role === 'shopkeeper' ? stockPreview?.my_quantity || 0 : stockPreview?.shopkeeper_quantity || 0}</b></span>
-                    </div>
+                    </div>}
                   </div>
 
                   {/* Segmented Adjustment Mode Selector */}
@@ -1462,14 +1465,13 @@ export default function StockPage({
                   </div>
                 </div>
 
-                {/* Live Formula Preview Badge */}
-                {!isColorSplitMode && forms.stock.quantity !== '' && !isNaN(Number(forms.stock.quantity)) && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 14px', borderRadius: '8px', background: adjustmentMode === 'add' ? 'rgba(13,148,136,0.08)' : adjustmentMode === 'deduct' ? 'rgba(225,29,72,0.08)' : 'rgba(2,132,199,0.08)', border: `1px solid ${adjustmentMode === 'add' ? 'rgba(13,148,136,0.2)' : adjustmentMode === 'deduct' ? 'rgba(225,29,72,0.2)' : 'rgba(2,132,199,0.2)'}` }}>
-                    <span style={{ fontSize: '11.5px', fontWeight: '700', color: adjustmentMode === 'add' ? '#0f766e' : adjustmentMode === 'deduct' ? '#e11d48' : '#0284c7' }}>
-                      {adjustmentMode === 'add' && `Additive Formula: Current (${stockPreview?.quantity || 0}) + Input (${Number(forms.stock.quantity)}) = New Total: ${(stockPreview?.quantity || 0) + Number(forms.stock.quantity)} pcs`}
-                      {adjustmentMode === 'deduct' && `Deductive Formula: Current (${stockPreview?.quantity || 0}) - Input (${Number(forms.stock.quantity)}) = New Total: ${Math.max(0, (stockPreview?.quantity || 0) - Number(forms.stock.quantity))} pcs`}
-                      {adjustmentMode === 'set' && `Direct Override Formula: Total will be directly set to ${Number(forms.stock.quantity)} pcs`}
-                    </span>
+                {stockPreview && !isColorSplitMode && forms.stock.product_id && forms.stock.quantity !== '' && Number.isFinite(projectedQty) && (
+                  <div className="ps-hint" role="status">
+                    <span>{adjustmentShop?.name || 'Selected location'}</span>
+                    <span>{startingQty} pcs now</span>
+                    <strong className={projectedQty < 0 ? 'text-rose-700' : ''}>
+                      {projectedQty < 0 ? 'Exceeds stock by ' + Math.abs(projectedQty) : projectedQty + ' pcs after adjustment'}
+                    </strong>
                   </div>
                 )}
 
@@ -2664,7 +2666,7 @@ export default function StockPage({
         <>
           {viewMode === 'table' ? (
             /* ==================== 1. FULL DATA TABLE (RESPONSIVE HORIZONTAL SCROLL) ==================== */
-            <div className="stock-table-wrapper w-full overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-2xs no-scrollbar sm:scrollbar-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
+            <div className="ps-scroll stock-table-wrapper w-full overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-2xs no-scrollbar sm:scrollbar-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
               {/* Mobile Swipe Banner */}
               <div className="flex md:hidden items-center justify-between px-3.5 py-2.5 bg-gradient-to-r from-teal-50 to-emerald-50 border-b border-teal-100 text-teal-900 text-xs font-bold">
                 <span className="flex items-center gap-2">
@@ -2672,7 +2674,7 @@ export default function StockPage({
                   <span>Swipe horizontally to view all columns & details</span>
                 </span>
                 <span className="text-[10px] bg-teal-600 text-white px-2 py-0.5 rounded-full font-black">
-                  Dense Table
+                  Inventory
                 </span>
               </div>
               <table className="w-full text-left border-collapse min-w-[850px]">

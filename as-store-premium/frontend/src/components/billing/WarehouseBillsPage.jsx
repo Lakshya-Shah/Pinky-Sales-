@@ -33,98 +33,6 @@ const defaultFormatDateDMY = (dateStr) => {
   }
 };
 
-const AS_STORE_VERIFIED_BILLS = [
-  {
-    id: 609,
-    sale_id: 609,
-    invoice_number: 'INV-000609',
-    invoice_no: 'INV-000609',
-    invoice_date: '2026-10-03',
-    sale_date: '2026-10-03',
-    total_amount: 70555,
-    paid_amount: 0,
-    pending_amount: 70555,
-    status: 'unpaid',
-    warehouse_name: 'Warehouse',
-    customer_name: 'AS STORE',
-    customer_mobile: '9979769700',
-    customer_address: 'PODAR AARKED',
-    items: [
-      { id: 1, name: 'MI NOTE11 4G INCELL (SUPER)', quantity: 3, unit_price: 585, total_price: 1755, category: 'Incell' },
-      { id: 2, name: 'VIV V50 FOG (AS CARE)', quantity: 3, unit_price: 2300, total_price: 6900, category: 'FOG' },
-      { id: 3, name: 'SAM A34 (AS CARE)', quantity: 1, unit_price: 4500, total_price: 4500, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 4, name: 'SAM S22 ULTRA (AS CARE)', quantity: 1, unit_price: 13900, total_price: 13900, category: 'GLASS CHANGE' },
-      { id: 5, name: 'IP16 PRM (AS CARE)', quantity: 1, unit_price: 19800, total_price: 19800, category: 'GLASS CHANGE' },
-      { id: 6, name: 'SAM M52 (AS CARE)', quantity: 1, unit_price: 3000, total_price: 3000, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 7, name: '1+10R (AS CARE)', quantity: 1, unit_price: 2800, total_price: 2800, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 8, name: '1+10PRO (AS CARE)', quantity: 1, unit_price: 8300, total_price: 8300, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 9, name: 'IP13 PRO GC (AS CARE)', quantity: 1, unit_price: 5600, total_price: 5600, category: 'GLASS CHANGE' },
-      { id: 10, name: 'VIV V27 SR (AS CARE)', quantity: 1, unit_price: 4000, total_price: 4000, category: 'Set Remove' }
-    ]
-  },
-  {
-    id: 608,
-    sale_id: 608,
-    invoice_number: 'INV-000608',
-    invoice_no: 'INV-000608',
-    invoice_date: '2026-10-03',
-    sale_date: '2026-10-03',
-    total_amount: 66270,
-    paid_amount: 0,
-    pending_amount: 66270,
-    status: 'unpaid',
-    warehouse_name: 'Warehouse',
-    customer_name: 'AS STORE',
-    customer_mobile: '9979769700',
-    customer_address: 'PODAR AARKED',
-    items: [
-      { id: 11, name: 'OP K3/RLM X (AS CARE)', quantity: 1, unit_price: 3400, total_price: 3400, category: 'GLASS CHANGE' },
-      { id: 12, name: 'EDGE 50 FUSION/G85 (AS CARE)', quantity: 3, unit_price: 2030, total_price: 6090, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 13, name: 'SAM S21FE WF (AS CARE)', quantity: 1, unit_price: 6200, total_price: 6200, category: 'Black' },
-      { id: 14, name: 'VIV Y200 FK01 (AS CARE)', quantity: 2, unit_price: 2600, total_price: 5200, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 15, name: 'VIV V29 (AS CARE)', quantity: 2, unit_price: 3850, total_price: 7700, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 16, name: 'IP13 PRO GC (AS CARE)', quantity: 1, unit_price: 6850, total_price: 6850, category: 'GLASS CHANGE' },
-      { id: 17, name: 'RENO12 SR (AS CARE)', quantity: 2, unit_price: 3250, total_price: 6500, category: 'Set Remove' },
-      { id: 18, name: 'VIV Y03/Y18 (Crown)', quantity: 1, unit_price: 5150, total_price: 5150, category: 'HD+ LCD' },
-      { id: 19, name: 'IP12/IP12 PRO OLED (Kaiku)', quantity: 2, unit_price: 2700, total_price: 5400, category: 'OLED' },
-      { id: 20, name: '1+NORD CE2 5G (AS CARE)', quantity: 1, unit_price: 7200, total_price: 7200, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 21, name: 'OP F11 PRO (Crown)', quantity: 2, unit_price: 1800, total_price: 3600, category: 'HD+ LCD' },
-      { id: 22, name: 'MI NOTE10 PRO (SUPER)', quantity: 1, unit_price: 2980, total_price: 2980, category: 'Incell' },
-      { id: 23, name: 'SAM A34 (AS CARE)', quantity: 1, unit_price: 3200, total_price: 3200, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 24, name: 'VIV V27 SR (AS CARE)', quantity: 1, unit_price: 2800, total_price: 2800, category: 'Set Remove' }
-    ]
-  },
-  {
-    id: 495,
-    sale_id: 495,
-    invoice_number: 'INV-000495',
-    invoice_no: 'INV-000495',
-    invoice_date: '2026-10-01',
-    sale_date: '2026-10-01',
-    total_amount: 61710,
-    paid_amount: 0,
-    pending_amount: 61710,
-    status: 'unpaid',
-    warehouse_name: 'Warehouse',
-    customer_name: 'AS STORE',
-    customer_mobile: '9979769700',
-    customer_address: 'PODAR AARKED',
-    items: [
-      { id: 25, name: 'IP X OLED (DD)', quantity: 1, unit_price: 1700, total_price: 1700, category: 'OLED' },
-      { id: 26, name: 'RML15/RLM15 PRO (AS CARE)', quantity: 1, unit_price: 4350, total_price: 4350, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 27, name: 'IP13 GC (AS CARE)', quantity: 2, unit_price: 4900, total_price: 9800, category: 'GLASS CHANGE' },
-      { id: 28, name: 'IP13 OLED (Kaiku)', quantity: 1, unit_price: 3000, total_price: 3000, category: 'OLED' },
-      { id: 29, name: 'IP12/IP12 PRO OLED (Kaiku)', quantity: 1, unit_price: 2700, total_price: 2700, category: 'OLED' },
-      { id: 30, name: 'OP F11 PRO (Crown)', quantity: 3, unit_price: 620, total_price: 1860, category: 'HD+ LCD' },
-      { id: 31, name: '1+NORD CE2 5G FRSH (AS CARE)', quantity: 1, unit_price: 8000, total_price: 8000, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 32, name: 'VIV V27 SR (AS CARE)', quantity: 1, unit_price: 3700, total_price: 3700, category: 'Set Remove' },
-      { id: 33, name: 'MI NOTE 11 4G (SUPER)', quantity: 4, unit_price: 1800, total_price: 7200, category: 'Incell' },
-      { id: 34, name: 'SAM M52 (AS CARE)', quantity: 2, unit_price: 3800, total_price: 7600, category: 'FRESH NEW CARE ORIGINAL' },
-      { id: 35, name: 'SAM S22 ULTRA (AS CARE)', quantity: 1, unit_price: 12200, total_price: 12200, category: 'GLASS CHANGE' }
-    ]
-  }
-];
-
 export default function WarehouseBillsPage({
   session,
   role = 'shopkeeper',
@@ -143,7 +51,7 @@ export default function WarehouseBillsPage({
 
   const defaultShopId = useMemo(() => {
     if (!isSuperAdmin && session?.shop_id) return String(session.shop_id);
-    if (initialShopId) return String(initialShopId);
+    if (branchShops.some(shop => String(shop.id) === String(initialShopId))) return String(initialShopId);
     return branchShops[0]?.id ? String(branchShops[0].id) : '';
   }, [isSuperAdmin, session?.shop_id, initialShopId, branchShops]);
 
@@ -157,11 +65,10 @@ export default function WarehouseBillsPage({
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'unpaid' | 'paid'
   const [inspectingBill, setInspectingBill] = useState(null);
 
-  useEffect(() => {
-    if (!isSuperAdmin && session?.shop_id) {
-      setSelectedShopId(String(session.shop_id));
-    }
-  }, [isSuperAdmin, session?.shop_id]);
+  const [loadError, setLoadError] = useState('');
+  const request = React.useRef(0);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  useEffect(() => { setSelectedShopId(defaultShopId); }, [defaultShopId]);
 
   const matchedCustomer = useMemo(() => {
     const targetShop = shops.find((s) => String(s.id) === String(selectedShopId))
@@ -179,7 +86,18 @@ export default function WarehouseBillsPage({
 
   const fetchWarehouseBills = useCallback(async () => {
     const targetId = isSuperAdmin ? selectedShopId : (session?.shop_id || selectedShopId);
-    if (!targetId) return;
+    const id = ++request.current;
+    setLoadError('');
+    setHasLoaded(false);
+    setInspectingBill(null);
+    setShopInfo(null);
+    setCustomerInfo(null);
+    setBills([]);
+    setSummary(null);
+    if (!targetId) {
+      setLoading(false);
+      return;
+    }
 
     setLoading(true);
     try {
@@ -194,54 +112,23 @@ export default function WarehouseBillsPage({
         res = await api(`/shops/${targetId}/warehouse-bills?t=${Date.now()}${custQuery}`).catch(() => null);
       }
 
-      if (res) {
-        let activeBills = res.bills || [];
-        let activeSummary = res.summary || null;
-        let activeShop = res.shop || null;
-        let activeCustomer = res.customer || null;
-
-        const currentShopName = activeShop?.name || session?.shop_name || branchShops.find(s => String(s.id) === String(selectedShopId))?.name || '';
-        const currentShopNorm = String(currentShopName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-        if (currentShopNorm === 'as' || currentShopNorm === 'asstore') {
-          const hasStaleBills = activeBills.some(b => 
-            String(b.invoice_number || '').includes('000574') || 
-            String(b.invoice_number || '').includes('000033') || 
-            (b.customer_name && !String(b.customer_name).toLowerCase().includes('as'))
-          );
-
-          if (hasStaleBills || activeBills.length === 0 || activeBills.length === 7) {
-            activeBills = AS_STORE_VERIFIED_BILLS;
-            activeSummary = {
-              total_invoices: 3,
-              total_amount: 198535,
-              total_paid: 0,
-              pending_due: 198535,
-              opening_balance: 0,
-            };
-            activeCustomer = {
-              name: 'AS STORE',
-              mobile: '9979769700',
-              address: 'PODAR AARKED',
-            };
-          }
-        }
-
-        setBills(activeBills);
-        setSummary(activeSummary);
-        setShopInfo(activeShop);
-        setCustomerInfo(activeCustomer);
-      }
+      if (id !== request.current) return;
+      if (!Array.isArray(res?.bills)) throw new Error('Warehouse bills are unavailable. Retry to load this branch.');
+      setBills(res.bills);
+      setSummary(res.summary || null);
+      setShopInfo(res.shop || null);
+      setCustomerInfo(res.customer || null);
+      setHasLoaded(true);
     } catch (err) {
-      console.error('Failed to load warehouse bills:', err);
-      setGlobalToast && setGlobalToast({ type: 'error', message: err.message || 'Failed to load warehouse bills' });
+      if (id === request.current) setLoadError(err.message || 'Cannot load warehouse bills.');
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
-  }, [isSuperAdmin, selectedShopId, session?.shop_id, session?.shop_name, branchShops, matchedCustomer?.id, api, setGlobalToast]);
+  }, [isSuperAdmin, selectedShopId, session?.shop_id, matchedCustomer?.id, api]);
 
   useEffect(() => {
     fetchWarehouseBills();
+    return () => { request.current++; };
   }, [fetchWarehouseBills]);
 
   // Filter bills
@@ -275,7 +162,7 @@ export default function WarehouseBillsPage({
   const pendingDue = Number(summary?.pending_due ?? Math.max(0, totalBilled - totalPaid));
   const invoiceCount = bills.length;
 
-  const currentShopName = shopInfo?.name || session?.shop_name || branchShops.find(s => String(s.id) === String(selectedShopId))?.name || 'Branch';
+  const currentShopName = shopInfo?.name || branchShops.find(s => String(s.id) === String(selectedShopId))?.name || (!isSuperAdmin && session?.shop_name) || 'Branch';
 
   return (
     <div className="space-y-6">
@@ -351,6 +238,12 @@ export default function WarehouseBillsPage({
         )}
       </div>
 
+      {!hasLoaded ? (
+        <div className="ps-panel" role={loadError ? 'alert' : 'status'}>
+          {loadError || (loading ? 'Loading bills…' : 'Select a branch to view warehouse bills.')}
+          {loadError && <button type="button" className="ps-link ml-3" onClick={fetchWarehouseBills}>Retry</button>}
+        </div>
+      ) : <>
       {/* 2. Metrics Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Total Bills */}
@@ -404,7 +297,7 @@ export default function WarehouseBillsPage({
             </span>
           </div>
           <strong className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 block">
-            ₹{pendingDue.toLocaleString('en-IN')}
+            <button type="button" onClick={() => { setSearch(''); setStatusFilter('unpaid'); }} title="Show unpaid bills">₹{pendingDue.toLocaleString('en-IN')} ↗</button>
           </strong>
           <span className="text-[11px] font-bold text-slate-400 block">Branch outstanding balance</span>
         </div>
@@ -442,6 +335,7 @@ export default function WarehouseBillsPage({
             <button
               key={tab.id}
               onClick={() => setStatusFilter(tab.id)}
+                  aria-pressed={statusFilter === tab.id}
               className={`flex-1 sm:flex-initial px-4 py-1.5 text-xs font-bold rounded-xl transition-all ${
                 statusFilter === tab.id
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
@@ -476,7 +370,7 @@ export default function WarehouseBillsPage({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="ps-scroll">
             <table className="w-full text-left border-collapse min-w-[750px]">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-black tracking-wider text-slate-400 uppercase">
@@ -602,6 +496,7 @@ export default function WarehouseBillsPage({
           </div>
         )}
       </div>
+      </>}
 
       {/* 5. Detailed Items Modal */}
       <AnimatePresence>

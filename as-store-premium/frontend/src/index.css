@@ -197,6 +197,15 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
+#dashboard-global-search {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
 /* Hide Chrome's native autofill contact/credentials icons that overlap input content */
 input::-webkit-contacts-auto-fill-button,
 input::-webkit-credentials-auto-fill-button,
@@ -616,7 +625,7 @@ input::-webkit-strong-password-auto-fill-button {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -4163,7 +4172,7 @@ button:disabled {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .product-data-tools-panel {
     align-items: stretch;
     padding: 17px;

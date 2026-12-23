@@ -310,11 +310,15 @@ export default function PurchaseBillsPage({
       ) : bills.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 48, color: '#94a3b8' }}>
           <Package size={36} style={{ opacity: 0.3, marginBottom: 12 }} />
-          <div style={{ fontWeight: 700, fontSize: 14 }}>No purchase bills yet.</div>
-          <div style={{ fontSize: 12, marginTop: 6 }}>Click "New Bill" to record your first vendor invoice.</div>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>{search || statusFilter ? 'No bills match these filters.' : 'No purchase bills yet.'}</div>
+          {search || statusFilter ? <button className="ps-link" type="button" onClick={() => { setSearch(''); setStatusFilter(''); setPage(1); }}>Reset filters</button> : <p>Choose New Bill to record a vendor invoice.</p>}
         </div>
       ) : (
-        <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 2px 12px rgba(15,23,42,0.06)' }}>
+        <div className="ps-scroll" style={{ background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 2px 12px rgba(15,23,42,0.06)' }}>
+          <div className="ps-hint">
+            <span>{bills.length} bills on this page</span>
+            <strong>Outstanding {currency(bills.reduce((sum, bill) => sum + (bill.status === 'cancelled' ? 0 : money(bill.pending_amount)), 0))}</strong>
+          </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ background: '#f8fafc' }}>
@@ -329,10 +333,12 @@ export default function PurchaseBillsPage({
                   <tr style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s', cursor: 'pointer' }}
                     onMouseEnter={e => { if (e.currentTarget === e.target.closest('tr')) e.currentTarget.style.background = '#f8fafc'; }}
                     onMouseLeave={e => { if (e.currentTarget === e.target.closest('tr')) e.currentTarget.style.background = '#fff'; }}>
-                    <td style={{ padding: '11px 14px', fontFamily: 'monospace', fontWeight: 800, color: '#6366f1', fontSize: 12 }}>{bill.bill_number}</td>
+                    <td style={{ padding: '11px 14px', fontFamily: 'monospace', fontWeight: 800, color: '#6366f1', fontSize: 12 }}><button type="button" className="ps-link" aria-expanded={expandedId === bill.id} onClick={() => toggleExpand(bill.id)}>{bill.bill_number}</button></td>
                     <td style={{ padding: '11px 14px', fontWeight: 700, color: '#0f172a' }}>{bill.supplier_name || <span style={{ color: '#94a3b8', fontWeight: 400 }}>No vendor</span>}</td>
                     <td style={{ padding: '11px 14px', color: '#475569' }}>{formatDMY(bill.bill_date)}</td>
-                    <td style={{ padding: '11px 14px', color: '#475569' }}>{formatDMY(bill.due_date)}</td>
+                    <td style={{ padding: '11px 14px', color: '#475569' }}>{formatDMY(bill.due_date)}
+                      {bill.status !== 'cancelled' && money(bill.pending_amount) > 0 && bill.due_date &&
+                        <small className="ps-ref">{String(bill.due_date).slice(0, 10) < today() ? 'Overdue' : String(bill.due_date).slice(0, 10) === today() ? 'Due today' : 'Upcoming'}</small>}</td>
                     <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>{currency(bill.total_amount)}</td>
                     <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 700, color: '#16a34a' }}>{currency(bill.paid_amount)}</td>
                     <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 700, color: money(bill.pending_amount) > 0 ? '#dc2626' : '#16a34a' }}>{currency(bill.pending_amount)}</td>

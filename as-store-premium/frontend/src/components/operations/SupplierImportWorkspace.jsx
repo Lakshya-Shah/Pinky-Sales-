@@ -146,6 +146,7 @@ const detectBrand = (name, fullModelList, defaultBrand = 'Universal') => {
 // Generate transformed payload from current field mappings
 export default function SupplierImportWorkspace({
   data = {},
+  preferredShopId,
   api,
   setGlobalToast = () => {},
   onImportComplete = () => {}
@@ -155,7 +156,7 @@ export default function SupplierImportWorkspace({
   const [rawHeaders, setRawHeaders] = useState([]);
   const [rawRows, setRawRows] = useState([]);
   const [fieldMapping, setFieldMapping] = useState({});
-  const [destinationShopId, setDestinationShopId] = useState(data.shops?.[0]?.id || 1);
+  const [destinationShopId, setDestinationShopId] = useState(() => preferredShopId || data.shops?.[0]?.id || '');
   const [defaultAssignedUserId, setDefaultAssignedUserId] = useState('');
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
@@ -279,6 +280,26 @@ export default function SupplierImportWorkspace({
     }).filter((r) => r.short_name || r.full_model_list);
   }, [rawRows, fieldMapping, fileName, defaultQuantity, defaultBrand, defaultCategory]);
 
+  const review = useMemo(() => {
+    const issues = [];
+    let defaults = 0;
+    rawRows.forEach((row, index) => {
+      const value = key => String(row[fieldMapping[key]] ?? '').trim();
+      const reasons = [];
+      if (!value('short_name') && !value('full_model_list')) reasons.push('Missing model, row will be skipped');
+      const qty = value('quantity');
+      if (!qty) defaults++;
+      else if (!Number.isInteger(parseCleanNumber(qty, NaN)) || parseCleanNumber(qty) < 1) reasons.push('Quantity will be adjusted');
+      for (const key of ['purchase_price', 'wholesale_price', 'retail_price', 'official_price']) {
+        const raw = value(key);
+        if (raw && (!Number.isFinite(parseCleanNumber(raw, NaN)) || parseCleanNumber(raw) < 0)) reasons.push('Check ' + key.replace('_', ' '));
+      }
+      if (reasons.length) issues.push({ row: index + 1, reason: reasons.join(' · ') });
+    });
+    return { issues, defaults };
+  }, [rawRows, fieldMapping]);
+  const target = data.shops?.find(s => Number(s.id) === Number(destinationShopId));
+
   // Derived valuation metrics for Step 3
   const previewMetrics = useMemo(() => {
     const totalQty = mappedRecords.reduce((acc, r) => acc + (r.quantity || 0), 0);
@@ -290,6 +311,7 @@ export default function SupplierImportWorkspace({
 
   // Execute Bulk Import to Backend
   const handleExecuteImport = async () => {
+    if (!target) return setGlobalToast('Select a destination first.', 'error');
     if (!mappedRecords.length) {
       setGlobalToast('No valid records to import. Please check your column mappings.', 'error');
       return;
@@ -683,25 +705,38 @@ export default function SupplierImportWorkspace({
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100/90 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
                   <Store className="w-3 h-3 text-emerald-600" /> Branch Allocation
                 </div>
-                <h3 className="text-lg font-black text-slate-900">Target Shop / Warehouse Selection</h3>
-                <p className="text-xs text-slate-600 font-medium">Choose which branch inventory registry will receive these imported stock batches.</p>
+                <h3 className="text-lg font-black text-slate-900">Import destination</h3>
+                <p className="text-sm text-slate-600">Check the location before adding stock.</p>
               </div>
 
               <div className="flex items-center gap-3 shrink-0">
                 <select
-                  value={destinationShopId}
+                  aria-label="Import destination" disabled={importing} value={target ? destinationShopId : ''}
                   onChange={(e) => setDestinationShopId(Number(e.target.value))}
                   className="px-4 py-2.5 bg-white text-slate-900 font-black text-xs rounded-xl border border-emerald-200/90 outline-none shadow-md focus:ring-2 focus:ring-emerald-500/20 transition-all"
                 >
+                  <option value="" disabled>Select destination</option>
                   {(data.shops || []).map((s) => (
                     <option key={s.id} value={s.id}>
-                      📍 {s.name} {s.area ? `(${s.area})` : ''}
+                      {s.name} {s.area ? `(${s.area})` : ''}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
 
+            <section className="ps-panel ps-import">
+              <div className="ps-toolbar">
+                <strong>{mappedRecords.length.toLocaleString('en-IN')} of {rawRows.length.toLocaleString('en-IN')} rows → {target?.name || 'Choose destination'}</strong>
+                <span>{previewMetrics.totalQty.toLocaleString('en-IN')} pcs</span>
+                <button type="button" className="ps-link" onClick={() => setStep(2)} disabled={importing}>Review columns</button>
+              </div>
+              {review.defaults > 0 && <p>{review.defaults} rows have no quantity. The default is {defaultQuantity} pcs per imported row.</p>}
+              {review.issues.length > 0 && <details className="ps-disclosure">
+                <summary>{review.issues.length} rows need review</summary>
+                {review.issues.map(issue => <p key={issue.row}>Data row {issue.row} · {issue.reason}</p>)}
+              </details>}
+            </section>
             {/* Default Values for Unmapped Columns */}
             <div className="p-6 rounded-2xl bg-white border border-slate-200/80 shadow-md space-y-4">
               <div>
@@ -796,7 +831,7 @@ export default function SupplierImportWorkspace({
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider">Live Transformed Data Preview (First 5 Rows)</h4>
                 <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                  Ready to Commit
+                  {review.issues.length ? 'Check flagged rows' : 'Preview'}
                 </span>
               </div>
 
@@ -861,7 +896,7 @@ export default function SupplierImportWorkspace({
               <button
                 type="button"
                 onClick={handleExecuteImport}
-                disabled={importing}
+                disabled={importing || !target || !mappedRecords.length}
                 className="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-black text-xs flex items-center gap-2.5 shadow-xl shadow-emerald-600/30 active:scale-95 transition-all disabled:opacity-50"
               >
                 {importing ? (

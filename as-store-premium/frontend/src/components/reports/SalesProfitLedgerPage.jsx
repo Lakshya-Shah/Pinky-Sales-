@@ -498,12 +498,9 @@ export default function SalesProfitLedgerPage({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-black text-slate-900 tracking-tight">Sales &amp; Profit Ledger</h1>
-              <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                COGS Verified
-              </span>
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Track business margins, cost of goods sold, itemized profit breakdown, and invoice profitability.
+              Profit is sales less the cost of goods sold and expenses.
             </p>
           </div>
         </div>
@@ -545,6 +542,7 @@ export default function SalesProfitLedgerPage({
             <span>Export CSV</span>
           </button>
 
+          {session?.role === 'superadmin' && <details className="ps-disclosure"><summary>Maintenance</summary>
           <button
             type="button"
             onClick={() => {
@@ -557,15 +555,16 @@ export default function SalesProfitLedgerPage({
             <Wrench size={13} className="text-amber-700" />
             <span>Re-sync COGS</span>
           </button>
+          </details>}
         </div>
       </div>
 
       {/* ─── Filter Toolbar & Preset Chips ─── */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs space-y-3.5">
+      <div className="ps-profit-filters bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs space-y-3.5">
         {/* Row 1: Presets & Date Pickers */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Quick Date Presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div role="group" aria-label="Reporting period" className="ps-presets flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
               <Calendar size={13} className="text-slate-400" /> Period:
             </span>
@@ -581,7 +580,7 @@ export default function SalesProfitLedgerPage({
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => handlePresetSelect(p.id)}
+                  aria-pressed={isSelected} onClick={() => handlePresetSelect(p.id)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     isSelected
                       ? 'bg-slate-900 text-white shadow-2xs'
@@ -595,13 +594,13 @@ export default function SalesProfitLedgerPage({
           </div>
 
           {/* Date Pickers */}
-          <div className="flex items-center gap-2">
+          <div className="ps-dates flex items-center gap-2">
             <div className="relative">
               <label className="text-[10px] uppercase font-bold tracking-wider text-slate-400 absolute -top-2 left-2 bg-white px-1 z-10">
                 From
               </label>
               <input
-                type="date"
+                type="date" aria-label="Start date"
                 value={dateFrom}
                 onChange={(e) => {
                   setDateFrom(e.target.value);
@@ -616,7 +615,7 @@ export default function SalesProfitLedgerPage({
                 To
               </label>
               <input
-                type="date"
+                type="date" aria-label="End date"
                 value={dateTo}
                 onChange={(e) => {
                   setDateTo(e.target.value);
@@ -634,11 +633,11 @@ export default function SalesProfitLedgerPage({
           <div className="sm:col-span-6 relative">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
-              type="text"
+              type="text" inputMode="search" aria-label="Search invoices"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by customer name, mobile, address, product, or INV-xxxxxx..."
-              className="w-full h-10 pl-9 pr-9 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none placeholder:text-slate-400 font-medium transition-colors"
+              className="ps-sales-search w-full h-10 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none font-medium transition-colors"
             />
             {searchQuery && (
               <button
@@ -654,7 +653,7 @@ export default function SalesProfitLedgerPage({
 
           {/* Branch / Workspace Selector */}
           <div className="sm:col-span-3">
-            <select
+            <select aria-label="Branch or workspace"
               value={selectedShopId}
               onChange={(e) => setSelectedShopId(e.target.value)}
               className="w-full h-10 px-3 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none cursor-pointer text-slate-700"
@@ -670,7 +669,7 @@ export default function SalesProfitLedgerPage({
 
           {/* Payment Status Filter */}
           <div className="sm:col-span-3">
-            <select
+            <select aria-label="Payment status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full h-10 px-3 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none cursor-pointer text-slate-700"
@@ -685,7 +684,7 @@ export default function SalesProfitLedgerPage({
       </div>
 
       {/* ─── 4 Glassmorphism Summary Metric Cards ─── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="ps-profit-stats grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Sales & Collection Status */}
         <div className="bg-gradient-to-br from-white to-slate-50/70 border border-slate-200/80 rounded-2xl p-4 shadow-xs space-y-2 relative overflow-hidden">
           <div className="flex items-center justify-between">
@@ -1024,10 +1023,25 @@ export default function SalesProfitLedgerPage({
         </div>
       </div>
 
+      {['sales', 'profit', 'cogs', 'margin'].every(key => !hiddenCardValues.has(key)) && Number(summary.total_sales) > 0 && (
+        <section className="ps-panel" aria-label="Sales breakdown">
+          <div className="ps-toolbar"><h2>Sales breakdown</h2><strong>{currency(summary.total_sales)}</strong></div>
+          {[
+            ['Cost of goods sold', summary.total_cost, '#64748b'],
+            ['Expenses', summary.total_expenses, '#d97706'],
+            [summary.gross_profit < 0 ? 'Loss' : 'Profit', summary.gross_profit, summary.gross_profit < 0 ? '#be123c' : '#0f766e'],
+          ].map(([name, amount, color]) => (
+            <div className="ps-bar" key={name}>
+              <span>{name}</span><strong>{currency(amount)} · {(amount / summary.total_sales * 100).toFixed(1)}%</strong>
+              <span className="ps-track"><span style={{ background: color, width: Math.min(100, Math.abs(amount) / summary.total_sales * 100) + '%' }} /></span>
+            </div>
+          ))}
+        </section>
+      )}
       {/* ─── Detailed Invoices & Sales Table ─── */}
       <div id="sales-profit-ledger-table" className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden scroll-mt-6">
         {/* Table Header Bar with count, Hide Details toggle, and Expand/Collapse All */}
-        <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+        <div className="ps-invoice-toolbar px-5 py-3.5 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
               <FileText size={14} className="text-teal-600" />
@@ -1146,7 +1160,7 @@ export default function SalesProfitLedgerPage({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="ps-records ps-invoices w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200/90 bg-slate-50/70 text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
                   <th className="py-3 px-4 w-10"></th>
@@ -1177,12 +1191,12 @@ export default function SalesProfitLedgerPage({
                         }`}
                       >
                         {/* Expand Toggle */}
-                        <td className="py-3 px-4 text-center text-slate-400">
+                        <td aria-hidden="true" className="ps-row-toggle py-3 px-4 text-center text-slate-400">
                           {isExpanded ? <ChevronUp size={16} className="text-teal-600" /> : <ChevronDown size={16} />}
                         </td>
 
                         {/* Invoice & Date */}
-                        <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
+                        <td data-slot="reference" className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
                           <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
                             <span>{inv.invoice_number}</span>
                           </div>
@@ -1192,7 +1206,7 @@ export default function SalesProfitLedgerPage({
                         </td>
 
                         {/* Customer */}
-                        <td className="py-3 px-4">
+                        <td data-slot="customer" className="py-3 px-4">
                           <div className="font-bold text-slate-800 truncate max-w-[180px]">
                             {inv.customer_name || 'Walk-in Cash Customer'}
                           </div>
@@ -1202,23 +1216,23 @@ export default function SalesProfitLedgerPage({
                         </td>
 
                         {/* Branch */}
-                        <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                        <td data-slot="branch" className="py-3 px-4 text-slate-600 whitespace-nowrap">
                           <span className="font-semibold">{inv.shop_name}</span>
                         </td>
 
                         {/* Items / Pcs Count */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <td data-slot="quantity" className="py-3 px-4 text-center whitespace-nowrap">
                           <span className="font-bold text-slate-700">{inv.items_count} items</span>
                           <span className="text-[11px] text-slate-400 block font-normal">({inv.total_quantity} pcs)</span>
                         </td>
 
                         {/* Total Cost */}
-                        <td className="py-3 px-4 text-right font-bold text-slate-600 whitespace-nowrap">
+                        <td data-label="Cost" className="py-3 px-4 text-right font-bold text-slate-600 whitespace-nowrap">
                           {currency(inv.total_cost)}
                         </td>
 
                         {/* Billed Amount & Collection Status */}
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <td data-label="Billed" className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="font-extrabold text-slate-900">{currency(inv.billed_amount)}</div>
                           {Number(inv.pending_amount || 0) > 0 ? (
                             <div className="text-[10.5px] font-bold text-rose-600">
@@ -1232,7 +1246,7 @@ export default function SalesProfitLedgerPage({
                         </td>
 
                         {/* Profit Earned */}
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <td data-label="Profit" className="py-3 px-4 text-right whitespace-nowrap">
                           <span
                             className={`inline-block px-2.5 py-0.5 rounded-full font-black text-xs ${
                               isProfit
@@ -1245,7 +1259,7 @@ export default function SalesProfitLedgerPage({
                         </td>
 
                         {/* Margin % */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <td data-label="Margin" className="py-3 px-4 text-center whitespace-nowrap">
                           <span
                             className={`font-black text-xs ${
                               inv.margin_pct >= 15
@@ -1260,7 +1274,7 @@ export default function SalesProfitLedgerPage({
                         </td>
 
                         {/* Status */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <td data-slot="status" className="py-3 px-4 text-center whitespace-nowrap">
                           <span
                             className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10.5px] border ${
                               inv.pending_amount <= 0
@@ -1275,7 +1289,7 @@ export default function SalesProfitLedgerPage({
                         </td>
 
                         {/* Action: Expand & View */}
-                        <td
+                        <td data-slot="actions"
                           className="py-3 px-4 text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
@@ -1287,15 +1301,15 @@ export default function SalesProfitLedgerPage({
                                 className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                                 title="View / Print Invoice"
                               >
-                                <Eye size={14} />
+                                <Eye size={14} /><span className="md:hidden">View invoice</span>
                               </button>
                             )}
                             <button
                               type="button"
-                              onClick={() => toggleInvoiceExpand(inv.id)}
+                              aria-expanded={isExpanded} onClick={() => toggleInvoiceExpand(inv.id)}
                               className="px-2 py-1 text-[11px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
                             >
-                              {isExpanded ? 'Hide' : 'Items'}
+                              {isExpanded ? 'Hide' : 'Items'}<span className="md:hidden">{isExpanded ? ' items' : ' & costs'}</span>
                             </button>
                           </div>
                         </td>
@@ -1303,7 +1317,7 @@ export default function SalesProfitLedgerPage({
 
                       {/* ─── Expandable Line-Item Breakdown Accordion ─── */}
                       {isExpanded && (
-                        <tr className="bg-slate-50/50">
+                        <tr className="ps-expanded bg-slate-50/50">
                           <td colSpan={11} className="py-3 px-6 sm:px-10 border-y border-slate-200/70">
                             <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs space-y-3">
                               <div className="flex items-center justify-between text-xs border-b border-slate-100 pb-2">
@@ -1318,7 +1332,7 @@ export default function SalesProfitLedgerPage({
 
                               {/* Nested Table */}
                               <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs border-collapse">
+                                <table className="ps-records ps-lines w-full text-left text-xs border-collapse">
                                   <thead>
                                     <tr className="border-b border-slate-100 text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
                                       <th className="py-1.5 px-2">#</th>
@@ -1339,8 +1353,8 @@ export default function SalesProfitLedgerPage({
                                       const isLineProfit = it.line_profit >= 0;
                                       return (
                                         <tr key={it.id || idx} className="hover:bg-slate-50/50">
-                                          <td className="py-2 px-2 text-slate-400 text-[11px]">{idx + 1}</td>
-                                          <td className="py-2 px-2 font-bold text-slate-800">
+                                          <td data-slot="index" className="py-2 px-2 text-slate-400 text-[11px]">{idx + 1}</td>
+                                          <td data-slot="product" className="py-2 px-2 font-bold text-slate-800">
                                             {it.product_name}
                                             {it.colour && (
                                               <span className="text-[10px] text-slate-400 font-normal ml-1.5">
@@ -1348,7 +1362,7 @@ export default function SalesProfitLedgerPage({
                                               </span>
                                             )}
                                           </td>
-                                          <td className="py-2 px-2 text-slate-500">
+                                          <td data-slot="model" className="py-2 px-2 text-slate-500">
                                             {it.quality && (
                                               <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 mr-1">
                                                 {it.quality}
@@ -1356,25 +1370,25 @@ export default function SalesProfitLedgerPage({
                                             )}
                                             <span className="text-[11px]">{it.model || '—'}</span>
                                           </td>
-                                          <td className="py-2 px-2 text-center font-bold text-slate-700">
+                                          <td data-label="Quantity" className="py-2 px-2 text-center font-bold text-slate-700">
                                             {it.quantity}
                                           </td>
-                                          <td className="py-2 px-2 text-right font-medium text-slate-600">
+                                          <td data-label="Unit cost" className="py-2 px-2 text-right font-medium text-slate-600">
                                             {currency(it.unit_cost)}
                                           </td>
-                                          <td className="py-2 px-2 text-right font-bold text-slate-900">
+                                          <td data-label="Sold price" className="py-2 px-2 text-right font-bold text-slate-900">
                                             {currency(it.unit_price)}{' '}
                                             <span className="text-[10px] text-slate-400 font-normal">
                                               ({it.price_type || 'WS'})
                                             </span>
                                           </td>
-                                          <td className="py-2 px-2 text-right font-bold text-slate-900">
+                                          <td data-label="Line total" className="py-2 px-2 text-right font-bold text-slate-900">
                                             {currency(it.line_total)}
                                           </td>
-                                          <td className="py-2 px-2 text-right font-semibold text-slate-700">
+                                          <td data-label="Unit profit" className="py-2 px-2 text-right font-semibold text-slate-700">
                                             {it.unit_profit >= 0 ? `+${currency(it.unit_profit)}` : currency(it.unit_profit)}
                                           </td>
-                                          <td className="py-2 px-2 text-right">
+                                          <td data-label="Line profit" className="py-2 px-2 text-right">
                                             <span
                                               className={`font-extrabold ${
                                                 isLineProfit ? 'text-emerald-700' : 'text-rose-700'
@@ -1383,7 +1397,7 @@ export default function SalesProfitLedgerPage({
                                               {isLineProfit ? `+${currency(it.line_profit)}` : currency(it.line_profit)}
                                             </span>
                                           </td>
-                                          <td className="py-2 px-2 text-center">
+                                          <td data-label="Margin" className="py-2 px-2 text-center">
                                             <span
                                               className={`font-black text-[11px] ${
                                                 it.margin_pct >= 15
@@ -1396,7 +1410,7 @@ export default function SalesProfitLedgerPage({
                                               {it.margin_pct}%
                                             </span>
                                           </td>
-                                          <td className="py-2 px-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                          <td data-slot="actions" className="py-2 px-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                                             {editingItemId === it.id ? (
                                               <div className="flex items-center justify-end gap-1">
                                                 <input

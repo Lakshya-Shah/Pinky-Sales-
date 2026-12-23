@@ -1,3 +1,4 @@
+import { FilterTabs } from '../shared/WorkspaceTools';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, 
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 
 export default function BranchOrderStockPage({
+  initialView = 'catalog',
   authedFetch,
   showToast,
   currentShop,
@@ -30,7 +32,7 @@ export default function BranchOrderStockPage({
   reference = {},
   onRequisitionSubmitted,
 }) {
-  const [activeView, setActiveView] = useState('catalog'); // 'catalog' | 'history'
+  const [activeView, setActiveView] = useState(initialView); // 'catalog' | 'history'
   const [warehouseProducts, setWarehouseProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -279,6 +281,7 @@ export default function BranchOrderStockPage({
       if (typeof onRequisitionSubmitted === 'function') {
         onRequisitionSubmitted(res);
       }
+      setHistoryStatus('all');
       setActiveView('history');
     } catch (error) {
       console.error('[Requisition Submit Error]', error);
@@ -287,6 +290,15 @@ export default function BranchOrderStockPage({
       setSubmitting(false);
     }
   };
+
+  const [historyStatus, setHistoryStatus] = useState('all');
+  const requestGroup = req => {
+    const status = String(req.status || '').trim().toLowerCase();
+    if (status === 'rejected') return 'rejected';
+    if (['approved', 'dispatched', 'completed'].includes(status)) return 'processed';
+    return 'pending';
+  };
+  const historyRows = pastRequests.filter(req => historyStatus === 'all' || requestGroup(req) === historyStatus);
 
   const getStatusBadge = (rawStatus) => {
     const status = String(rawStatus || '').toLowerCase().trim();
@@ -297,7 +309,7 @@ export default function BranchOrderStockPage({
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
             <CheckCircle2 size={13} className="text-emerald-600" />
-            Approved & Dispatched
+            {status === 'approved' ? 'Approved' : status === 'dispatched' ? 'Dispatched' : 'Completed'}
           </span>
         );
       case 'rejected':
@@ -585,20 +597,23 @@ export default function BranchOrderStockPage({
             </button>
           </div>
 
+            <FilterTabs label="Request progress" selected={historyStatus} onSelect={setHistoryStatus}
+              options={[['all', 'All'], ['pending', 'Awaiting review'], ['processed', 'Approved or fulfilled'], ['rejected', 'Rejected']]
+                .map(([key, label]) => [key, label, key === 'all' ? pastRequests.length : pastRequests.filter(req => requestGroup(req) === key).length])} />
           {loadingHistory ? (
             <div className="space-y-3">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="h-20 bg-slate-100 rounded-2xl animate-pulse" />
               ))}
             </div>
-          ) : pastRequests.length === 0 ? (
+          ) : historyRows.length === 0 ? (
             <div className="text-center py-12 space-y-2">
               <History size={36} className="mx-auto text-slate-300" />
-              <p className="text-xs font-bold text-slate-600">No previous stock requisitions found for this branch.</p>
+              <p className="text-xs font-bold text-slate-600">No requests match this view.</p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {pastRequests.map((req) => (
+              {historyRows.map((req) => (
                 <div key={req.id} className="py-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">

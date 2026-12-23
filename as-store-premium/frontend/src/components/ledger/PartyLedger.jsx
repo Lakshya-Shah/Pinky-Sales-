@@ -12,7 +12,7 @@ const money = (v) => Math.round(Number(v || 0) * 100) / 100;
 const fmt = (v) => money(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const currency = (v) => `₹${fmt(v)}`;
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
 const formatDMY = (d) => {
   if (!d) return '—';
   const s = String(d).slice(0, 10).split('-');
@@ -289,11 +289,11 @@ function PartySearchInput({ mode, partyList = [], selectedId, onSelect }) {
   );
 }
 
-export default function PartyLedger({ session, api, setGlobalToast, customers = [], suppliers = [], onEditSale }) {
-  const [mode, setMode] = useState('customer'); // 'customer' | 'vendor'
-  const [selectedId, setSelectedId] = useState('');
+export default function PartyLedger({ initialParty, session, api, setGlobalToast, customers = [], suppliers = [], onEditSale }) {
+  const [mode, setMode] = useState(initialParty?.mode || 'customer'); // 'customer' | 'vendor'
+  const [selectedId, setSelectedId] = useState(String(initialParty?.id || ''));
   const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState(today());
+  const [toDate, setToDate] = useState(initialParty?.asOf || today());
   const [ledger, setLedger] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -310,10 +310,19 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
-  const partyList = mode === 'customer' ? customers : suppliers;
+  const availableParties = mode === 'customer' ? customers : suppliers;
+  const partyList = useMemo(() => initialParty?.mode === mode && !availableParties.some(p => String(p.id) === String(initialParty.id))
+    ? [{ id: initialParty.id, name: initialParty.name }, ...availableParties] : availableParties, [availableParties, initialParty, mode]);
+  const requestId = React.useRef(0);
+  const [loadedRange, setLoadedRange] = useState(null);
 
   const fetchLedger = useCallback(async () => {
     if (!selectedId) return;
+    if (fromDate && toDate && fromDate > toDate) {
+      setError('The start date must be on or before the end date.');
+      return;
+    }
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -324,18 +333,23 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
       if (fromDate) params.set('from', fromDate);
       if (toDate) params.set('to', toDate);
       const data = await api(`${endpoint}?${params}`);
+      if (id !== requestId.current) return;
+      setLoadedRange({ from: fromDate, to: toDate });
       setLedger(data);
     } catch (e) {
+      if (id !== requestId.current) return;
       setError(e.message || 'Failed to load ledger.');
       setGlobalToast && setGlobalToast({ type: 'error', message: e.message || 'Failed to load ledger' });
     } finally {
-      setLoading(false);
+      if (requestId.current === id) setLoading(false);
     }
   }, [selectedId, mode, fromDate, toDate, api, setGlobalToast]);
 
   useEffect(() => {
+    setLedger(null);
+    setLoading(false);
     if (selectedId) fetchLedger();
-    else setLedger(null);
+    return () => { requestId.current++; };
   }, [selectedId, mode]);
 
   // Auto-refresh ledger when an invoice is edited via EditSaleModal
@@ -587,7 +601,7 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
   const closingBal  = ledger?.closing_balance || 0;
 
   return (
-    <div style={{ maxWidth: 1100, margin: '0 auto', padding: '16px 12px', fontFamily: "'Inter', system-ui, sans-serif" }}>
+    <div className="ps-ledger-page" style={{ maxWidth: 1100, margin: '0 auto', padding: '16px 12px', fontFamily: "'Inter', system-ui, sans-serif" }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
         <div style={{
@@ -609,7 +623,7 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
         padding: '16px 20px', marginBottom: 20,
         boxShadow: '0 2px 12px rgba(15,23,42,0.06)'
       }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+        <div className="ps-ledger-controls" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
           {/* Mode toggle */}
           <div>
             <label style={{ fontSize: 11, fontWeight: 700, color: '#64748b', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Party Type</label>
@@ -647,15 +661,32 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
           {/* Date range */}
           <div>
             <label style={{ fontSize: 11, fontWeight: 700, color: '#64748b', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>From</label>
-            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)}
+            <input type="date" aria-label="Ledger start date" max={toDate || undefined} value={fromDate} onChange={e => setFromDate(e.target.value)}
               style={{ padding: '9px 10px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 13, fontWeight: 600, background: '#f8fafc', color: '#0f172a' }} />
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 700, color: '#64748b', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>To</label>
-            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)}
+            <input type="date" aria-label="Ledger end date" min={fromDate || undefined} value={toDate} onChange={e => setToDate(e.target.value)}
               style={{ padding: '9px 10px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 13, fontWeight: 600, background: '#f8fafc', color: '#0f172a' }} />
           </div>
 
+          <select aria-label="Set ledger date range" value="" onChange={e => {
+            const end = today();
+            const date = new Date(end + 'T00:00:00Z');
+            if (e.target.value === 'last') {
+              date.setUTCDate(1);
+              date.setUTCDate(0);
+              setToDate(date.toISOString().slice(0, 10));
+              setFromDate(date.toISOString().slice(0, 7) + '-01');
+            } else {
+              setFromDate(e.target.value === 'month' ? end.slice(0, 7) + '-01' : '');
+              setToDate(end);
+            }
+          }}>
+            <option value="" disabled>Set dates</option>
+            <option value="month">This month</option><option value="last">Last month</option>
+            <option value="all">All dates</option>
+          </select>
           <button onClick={fetchLedger} disabled={!selectedId || loading}
             style={{
               padding: '9px 20px', borderRadius: 10, border: 'none', cursor: selectedId ? 'pointer' : 'not-allowed',
@@ -664,7 +695,7 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
               boxShadow: '0 2px 8px rgba(99,102,241,0.35)'
             }}>
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            {loading ? 'Loading…' : 'Load'}
+            {loading ? 'Loading…' : 'Apply dates'}
           </button>
 
           {ledger?.rows?.length > 0 && (
@@ -736,22 +767,23 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
           style={{ background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 2px 12px rgba(15,23,42,0.06)' }}>
           {/* Party header */}
-          <div style={{ padding: '14px 20px', borderBottom: '1px solid #f1f5f9', background: '#f8fafc', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ padding: '14px 20px', borderBottom: '1px solid #f1f5f9', background: '#f8fafc', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <User size={16} color="#6366f1" />
             <strong style={{ fontSize: 14, color: '#0f172a' }}>
               {ledger.customer?.name || ledger.supplier?.name}
             </strong>
             {ledger.customer?.mobile && <span style={{ fontSize: 12, color: '#64748b' }}>· {ledger.customer.mobile}</span>}
-            {(fromDate || toDate) && (
+            {(loadedRange?.from || loadedRange?.to) && (
               <span style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Calendar size={12} />
-                {fromDate ? formatDMY(fromDate) : 'Beginning'} — {formatDMY(toDate)}
+                {loadedRange.from ? formatDMY(loadedRange.from) : 'Beginning'} — {loadedRange.to ? formatDMY(loadedRange.to) : 'Latest'}
               </span>
             )}
+            <strong className="ps-balance">Closing {currency(closingBal)}</strong>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <div className="ps-scroll ps-ledger">
+            <table className="ps-records ps-transactions" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ background: '#f8fafc' }}>
                   {['Date', 'Ref No', 'Type', 'Description', 'Debit (Dr)', 'Credit (Cr)', 'Balance', 'Action'].map(h => (
@@ -805,7 +837,7 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
                         )}
                       </td>
                       <td style={{ padding: '10px 14px' }}><TypeBadge type={row.entry_type} /></td>
-                      <td style={{ padding: '10px 14px', color: '#334155', maxWidth: 320 }}>
+                      <td data-slot="description" style={{ padding: '10px 14px', color: '#334155', maxWidth: 320 }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                           <div style={{
                             textDecoration: row.reversed ? 'line-through' : 'none',
@@ -848,20 +880,20 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
                           )}
                         </div>
                       </td>
-                    <td style={{ padding: '10px 14px', textAlign: 'right', color: money(row.debit) > 0 ? '#dc2626' : '#94a3b8', fontWeight: 700 }}>
+                    <td data-label="Debit" style={{ padding: '10px 14px', textAlign: 'right', color: money(row.debit) > 0 ? '#dc2626' : '#94a3b8', fontWeight: 700 }}>
                       {money(row.debit) > 0 ? currency(row.debit) : '—'}
                     </td>
-                    <td style={{ padding: '10px 14px', textAlign: 'right', color: money(row.credit) > 0 ? '#16a34a' : '#94a3b8', fontWeight: 700 }}>
+                    <td data-label="Credit" style={{ padding: '10px 14px', textAlign: 'right', color: money(row.credit) > 0 ? '#16a34a' : '#94a3b8', fontWeight: 700 }}>
                       {money(row.credit) > 0 ? currency(row.credit) : '—'}
                     </td>
-                    <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 800, color: money(row.running_balance) > 0 ? '#b45309' : money(row.running_balance) < 0 ? '#16a34a' : '#64748b', whiteSpace: 'nowrap' }}>
+                    <td data-label="Balance" style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 800, color: money(row.running_balance) > 0 ? '#b45309' : money(row.running_balance) < 0 ? '#16a34a' : '#64748b', whiteSpace: 'nowrap' }}>
                       {currency(Math.abs(money(row.running_balance)))}
                       <span style={{ fontSize: 10, marginLeft: 3, color: '#94a3b8' }}>
                         {money(row.running_balance) > 0 ? 'Dr' : money(row.running_balance) < 0 ? 'Cr' : ''}
                       </span>
                     </td>
                     {/* Action Column */}
-                    <td style={{ padding: '8px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td data-slot="actions" data-empty={!canEdit || undefined} style={{ padding: '8px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                       {canEdit ? (
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
                           <button
@@ -930,9 +962,9 @@ export default function PartyLedger({ session, api, setGlobalToast, customers = 
               <tfoot>
                 <tr style={{ background: '#f8fafc', borderTop: '2px solid #e2e8f0' }}>
                   <td colSpan={4} style={{ padding: '12px 14px', fontWeight: 800, color: '#0f172a', fontSize: 13 }}>TOTALS</td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#dc2626', fontSize: 14 }}>{currency(totalDebit)}</td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#16a34a', fontSize: 14 }}>{currency(totalCredit)}</td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, fontSize: 14, color: closingBal > 0 ? '#b45309' : '#16a34a' }}>
+                  <td data-label="Debit" style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#dc2626', fontSize: 14 }}>{currency(totalDebit)}</td>
+                  <td data-label="Credit" style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#16a34a', fontSize: 14 }}>{currency(totalCredit)}</td>
+                  <td data-label="Closing balance" style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, fontSize: 14, color: closingBal > 0 ? '#b45309' : '#16a34a' }}>
                     {currency(Math.abs(closingBal))} <span style={{ fontSize: 11 }}>{closingBal > 0 ? 'Dr' : closingBal < 0 ? 'Cr' : ''}</span>
                   </td>
                   <td style={{ padding: '12px 14px' }}></td>

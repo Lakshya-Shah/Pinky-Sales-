@@ -279,6 +279,7 @@ export default function SuperAdminStockRequestsPage({
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id)}
+                  aria-pressed={statusFilter === tab.id}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 statusFilter === tab.id
                   ? 'bg-white text-slate-900 shadow-xs font-black'
@@ -353,7 +354,7 @@ export default function SuperAdminStockRequestsPage({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredRequests.map((req) => {
-                  const isPending = ['pending', 'open'].includes(req.status);
+                  const isPending = ['pending', 'open'].includes(String(req.status || '').trim().toLowerCase());
                   const itemsCount = req.total_items || (req.items?.length || 1);
                   const totalUnits = req.total_quantity || req.quantity || 1;
 

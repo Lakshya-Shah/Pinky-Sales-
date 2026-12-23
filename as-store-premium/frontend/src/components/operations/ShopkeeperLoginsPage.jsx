@@ -34,7 +34,7 @@ export default function ShopkeeperLoginsPage({
   openShopkeeperEditor,
   shopkeeperSearch = '',
   setShopkeeperSearch,
-  visibleShopkeepers = [],
+  visibleShopkeepers: matches = [],
   Empty
 }) {
   const [showPassword, setShowPassword] = useState(false);
@@ -58,6 +58,8 @@ export default function ShopkeeperLoginsPage({
   const shopkeeperForm = forms.shopkeeper || {};
   const shopForm = forms.shop || {};
   const shopList = data.shops || [];
+  const [branch, setBranch] = useState('');
+  const visibleShopkeepers = matches.filter(user => !branch || String(user.shop_id) === branch);
 
   // Gradient badge colors helper based on initials
   const getAvatarGradient = (name = '') => {
@@ -120,6 +122,7 @@ export default function ShopkeeperLoginsPage({
       </div>
 
       {/* Creation Workspace Card */}
+      <details className="ps-disclosure ps-panel"><summary>Create a staff login</summary>
       <motion.div 
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -297,6 +300,7 @@ export default function ShopkeeperLoginsPage({
           </div>
         </form>
       </motion.div>
+      </details>
 
       {/* Staff Directory Section */}
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xl shadow-slate-200/40 p-6 md:p-8 space-y-6">
@@ -307,11 +311,15 @@ export default function ShopkeeperLoginsPage({
             <span className="text-[10px] font-black uppercase tracking-wider text-teal-600 block mb-0.5">
               Login Directory
             </span>
-            <h2 className="text-xl font-black text-slate-900">Active Staff Accounts</h2>
+            <h2 className="text-xl font-black text-slate-900">Staff accounts ({visibleShopkeepers.length})</h2>
             <p className="text-xs text-slate-500 font-medium">Search and manage credentials for all registered shopkeepers.</p>
           </div>
 
           <div className="flex items-center gap-3">
+            <select aria-label="Filter staff by location" value={branch} onChange={e => setBranch(e.target.value)}>
+              <option value="">All locations</option>
+              {shopList.map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+            </select>
             {/* Search Input */}
             <div className="relative min-w-[240px]">
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -367,7 +375,7 @@ export default function ShopkeeperLoginsPage({
         {visibleShopkeepers.length ? (
           viewMode === 'table' ? (
             /* Table / Row View */
-            <div className="overflow-x-auto">
+            <div className="ps-scroll">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200/80 bg-slate-50/80 text-[10px] uppercase font-black tracking-wider text-slate-500">
@@ -517,7 +525,7 @@ export default function ShopkeeperLoginsPage({
             </div>
           )
         ) : (
-          <Empty title={shopkeeperSearch ? `No staff logins match "${shopkeeperSearch}"` : 'No shopkeeper accounts registered yet.'} />
+          <Empty title={branch ? 'No matching staff at this location' : shopkeeperSearch ? `No staff logins match "${shopkeeperSearch}"` : 'No shopkeeper accounts registered yet.'} />
         )}
       </div>
 

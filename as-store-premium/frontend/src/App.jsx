@@ -1,3 +1,4 @@
+import { ProductPanel, PageLinks, ReportWorkspace, FilterTabs } from './components/shared/WorkspaceTools';
 import React, { useDeferredValue, useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import {
@@ -478,8 +479,8 @@ const navByRole = {
     ['low-stock', 'Low Stock', AlertTriangle],
     ['requests', 'Stock Requisitions', Boxes],
     ['models', 'Models', Smartphone],
-    ['brands', 'Brands', Tags],
-    ['manufacturing-brands', 'Manufacturing Brands', Tags],
+    ['brands', 'Device brands', Tags],
+    ['manufacturing-brands', 'Part manufacturers', Tags],
     ['suppliers', 'Suppliers', Users],
     ['categories', 'Product Categories', Store],
     ['warehouse-bills', 'Warehouse Bills', Truck],
@@ -510,8 +511,8 @@ const navByRole = {
     ['order-stock', 'Order Stock', ShoppingCart],
     ['requests', 'My Requisitions', History],
     ['models', 'Models', Smartphone],
-    ['brands', 'Brands', Tags],
-    ['manufacturing-brands', 'Manufacturing Brands', Tags],
+    ['brands', 'Device brands', Tags],
+    ['manufacturing-brands', 'Part manufacturers', Tags],
     ['suppliers', 'Suppliers', Users],
     ['categories', 'Product Categories', Store],
     ['purchase-bills', 'Purchase Bills', ShoppingCart],
@@ -619,13 +620,13 @@ const pageMetaById = {
   },
   brands: {
     group: 'Inventory',
-    title: 'Brands',
-    description: 'Browse company cards and drill into every product grouped under that brand.',
+    title: 'Device brands',
+    description: 'Phone makers such as Vivo, Samsung and Apple.',
   },
   'manufacturing-brands': {
     group: 'Inventory',
-    title: 'Manufacturing Brands',
-    description: 'Browse LCD/display manufacturers (e.g. AS CARE, Kaiku, GX) and view stock statistics.',
+    title: 'Part manufacturers',
+    description: 'The brand on the replacement part, such as AS CARE or GX.',
   },
   suppliers: {
     group: 'Inventory',
@@ -917,14 +918,6 @@ const initialForms = {
   transfer: { from_shop_id: '', to_shop_id: '', product_id: '', quantity: '', note: '' },
 };
 
-const trendFromValue = (value, shape = 'up') => {
-  const base = Math.max(Number(value || 0), 1);
-  const multipliers = shape === 'pending'
-    ? [0.72, 0.8, 0.76, 0.92, 0.88, 1, 0.96]
-    : [0.45, 0.52, 0.5, 0.65, 0.74, 0.86, 1];
-  return multipliers.map((item) => Math.round(base * item));
-};
-
 const listVariants = {
   hidden: { opacity: 0 },
   visible: {
@@ -1153,7 +1146,7 @@ const SaleItemRow = React.memo(function SaleItemRow({
   const isOverStock = Boolean(item.product_id) && availableStock > 0 && currentQty > availableStock;
 
   return (
-    <div className="bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 space-y-3 transition-all hover:border-slate-300 shadow-2xs">
+    <div className="ps-sale-item bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 space-y-3 transition-all hover:border-slate-300 shadow-2xs">
       {/* Mobile-only item card header with item index, line total, and delete button */}
       <div className="flex sm:hidden items-center justify-between gap-2 pb-1 border-b border-slate-200/60 dark:border-slate-800">
         <div className="flex items-center gap-2">
@@ -1167,7 +1160,7 @@ const SaleItemRow = React.memo(function SaleItemRow({
             ₹{Number(item.total_amount || 0).toLocaleString('en-IN')}
           </span>
           <button
-            type="button"
+            type="button" aria-label={(itemsLength > 1 ? "Remove item " : "Clear item ") + (idx + 1)}
             onClick={() => removeSaleItem(idx)}
             className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
             title={itemsLength > 1 ? "Remove item" : "Clear item"}
@@ -1179,7 +1172,7 @@ const SaleItemRow = React.memo(function SaleItemRow({
 
       <div className="flex flex-wrap items-end gap-2 sm:gap-2.5">
         {/* Product Selector with wider container */}
-        <div className="flex-1 w-full sm:w-auto min-w-0 sm:min-w-[340px] lg:min-w-[440px]">
+        <div className="ps-sale-picker flex-1 w-full sm:w-auto min-w-0 sm:min-w-[340px] lg:min-w-[440px]">
           <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Product / Model</label>
           <SearchableCombobox
             id={`sale-product-combobox-${idx}`}
@@ -1238,12 +1231,12 @@ const SaleItemRow = React.memo(function SaleItemRow({
         )}
 
         {/* Responsive Controls Grid: 3 columns on mobile */}
-        <div className="grid grid-cols-3 sm:flex items-end gap-2 sm:gap-2.5 w-full sm:w-auto">
+        <div className="ps-sale-inputs grid grid-cols-3 sm:flex items-end gap-2 sm:gap-2.5 w-full sm:w-auto">
           {/* Price Tier */}
           <div className="sm:w-[110px]">
             <label className="block text-[10px] sm:text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Tier</label>
             <select
-              value={item.price_type || 'wholesale'}
+              aria-label={`Price tier for item ${idx + 1}`} value={item.price_type || 'wholesale'}
               onChange={(e) => updateSaleItemPriceType(idx, e.target.value)}
               disabled={!item.product_id}
               className="w-full h-10 px-2 sm:px-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:border-teal-500 focus:outline-none cursor-pointer disabled:opacity-50"
@@ -1258,7 +1251,7 @@ const SaleItemRow = React.memo(function SaleItemRow({
             <label className="block text-[10px] sm:text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Price (₹)</label>
             <input
               id={`sale-item-price-${idx}`}
-              type="number"
+              type="number" inputMode="decimal" aria-label={`Selling price for item ${idx + 1}`}
               placeholder="₹ 0"
               value={item.selling_price !== undefined ? item.selling_price : ''}
               onChange={(e) => updateSaleItemSellingPrice(idx, e.target.value)}
@@ -1290,15 +1283,15 @@ const SaleItemRow = React.memo(function SaleItemRow({
                       ? 'text-rose-600'
                       : 'text-slate-400'
                   }`}
-                  title={`Available in current workspace: ${availableStock}`}
+                  title={`Maximum invoice quantity: ${availableStock}`}
                 >
-                  {isOutOfStock ? '0' : availableStock}
+                  Max {availableStock}
                 </span>
               )}
             </div>
             <input
               id={`sale-item-qty-${idx}`}
-              type="number"
+              type="number" inputMode="numeric" aria-label={`Quantity for item ${idx + 1}`}
               min="0"
               max={item.product_id ? availableStock : undefined}
               placeholder=""
@@ -1346,6 +1339,12 @@ const SaleItemRow = React.memo(function SaleItemRow({
         </button>
       </div>
 
+      {item.product_id && originalStock?.quantity > 0 && (
+        <p className="ps-hint">
+          {originalStock.quantity} already invoiced + {Math.max(0, availableStock - originalStock.quantity)} in stock
+          <strong>Up to {availableStock} total</strong>
+        </p>
+      )}
       {/* Real-time Inline Stock Alerts */}
       {Boolean(item.product_id) && isOutOfStock && (
         <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-medium">
@@ -1380,16 +1379,11 @@ const SaleItemRow = React.memo(function SaleItemRow({
 
       {/* Invoice Model Name & Manufacturing Brand Customization */}
       {Boolean(item.product_id) && (
-        <div className="pt-2.5 border-t border-slate-200/70 space-y-1.5 bg-slate-100/50 p-2.5 rounded-xl">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1">
-              <Edit3 size={12} className="text-sky-600" />
-              Invoice Display Model &amp; Brand
-            </span>
-            <span className="text-[10px] text-slate-400 font-medium">
-              Stock deducts from selected model ({selectedProd?.short_name || selectedProd?.name || 'Selected Item'})
-            </span>
-          </div>
+        <details className="ps-disclosure">
+          <summary>Invoice name &amp; brand
+            <span>{item.custom_product_name || selectedProd?.short_name || selectedProd?.name} · {item.custom_brand_name || selectedProd?.manufacturing_brand_name || selectedProd?.brand}</span>
+          </summary>
+          <p>These labels appear on the invoice. Stock still comes from {selectedProd?.short_name || selectedProd?.name || 'the selected product'}.</p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
@@ -1420,7 +1414,7 @@ const SaleItemRow = React.memo(function SaleItemRow({
               />
             </div>
           </div>
-        </div>
+        </details>
       )}
 
       {/* Smart Colour Selection System: CONDITIONAL VISIBILITY */}
@@ -2113,23 +2107,23 @@ function SalesCreationWorkspace({
           </div>
 
           {/* Card 3: Items Purchased Table */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="ps-sale-items bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs space-y-3">
+            <div className="flex flex-wrap gap-2 items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                 <Package size={14} className="text-teal-600" />
-                Items Purchased
+                Invoice items
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowBulkAddModal(true)}
                   className="px-2.5 py-1 text-xs font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-98"
                   title="Search and multi-select products with live stock indicators"
                 >
-                  <Boxes size={13} className="text-teal-600" /> Multi-Select / Bulk Add
+                  <Boxes size={13} className="text-teal-600" /> Choose products
                 </button>
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                  {items.length} {items.length === 1 ? 'item' : 'items'}
+                  {items.filter(item => item.product_id).length} selected
                 </span>
               </div>
             </div>
@@ -2348,11 +2342,39 @@ function SalesCreationWorkspace({
               </p>
             )}
           </div>
+          {/* Floating Mobile Checkout Quick-Bar for POS billing */}
+          {items.some((i) => i.product_id) && (
+            <div className="lg:hidden ps-checkout sticky z-30 bg-slate-900/95 dark:bg-slate-950/95 text-white p-3 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700/80 flex items-center justify-between gap-3 animate-fadeIn">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-extrabold text-teal-400 uppercase tracking-wider">Net Payable</span>
+                  <span className="text-[10px] text-slate-400">({items.filter((i) => i.product_id).length} {items.filter((i) => i.product_id).length === 1 ? 'item' : 'items'})</span>
+                </div>
+                <div className="text-base font-black text-white truncate">
+                  {currency(netPayable)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const summaryCard = document.getElementById('sale-bill-summary-card');
+                  if (summaryCard) {
+                    summaryCard.focus({ preventScroll: true });
+                    summaryCard.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+                  }
+                }}
+                className="px-4 py-2 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-1.5 shrink-0 active:scale-95 cursor-pointer"
+              >
+                <span>Review bill</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Right Sticky Sidebar: Bill Summary & Accounting */}
-        <div className="lg:col-span-4 sticky top-4 space-y-3.5">
-          <div id="sale-bill-summary-card" className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3.5">
+        <div className="lg:col-span-4 ps-bill-summary space-y-3.5">
+          <div id="sale-bill-summary-card" tabIndex={-1} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3.5">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Bill Summary</span>
@@ -2709,33 +2731,6 @@ function SalesCreationWorkspace({
         </div>
       </div>
 
-      {/* Floating Mobile Checkout Quick-Bar for POS billing */}
-      {items.some((i) => i.product_id) && (
-        <div className="lg:hidden fixed bottom-[76px] left-3 right-3 z-30 bg-slate-900/95 dark:bg-slate-950/95 text-white p-3 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700/80 flex items-center justify-between gap-3 animate-fadeIn">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-extrabold text-teal-400 uppercase tracking-wider">Net Payable</span>
-              <span className="text-[10px] text-slate-400">({items.filter((i) => i.product_id).length} {items.filter((i) => i.product_id).length === 1 ? 'item' : 'items'})</span>
-            </div>
-            <div className="text-base font-black text-white truncate">
-              {currency(netPayable)}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const summaryCard = document.getElementById('sale-bill-summary-card');
-              if (summaryCard) {
-                summaryCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              }
-            }}
-            className="px-4 py-2 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-1.5 shrink-0 active:scale-95 cursor-pointer"
-          >
-            <span>Review & Pay</span>
-            <ChevronRight size={14} />
-          </button>
-        </div>
-      )}
       {showBulkAddModal && (
         <BulkAddProductsModal
           isOpen={showBulkAddModal}
@@ -2922,6 +2917,7 @@ function PageWrapper({ children, activeKey }) {
   return (
     <div
       key={activeKey}
+      data-page={activeKey}
       className="page-wrapper w-full flex flex-col justify-start items-stretch"
     >
       {children}
@@ -3077,9 +3073,6 @@ function App() {
       try {
         localStorage.setItem('hide_pending_table', String(next));
       } catch {}
-      if (!next) {
-        loadPendingPage({ page: pendingPager.page, currentShop: shopId, filters: deferredPendingFilters });
-      }
       return next;
     });
   };
@@ -3297,7 +3290,7 @@ function App() {
       },
     });
   };
-  const [pendingFilters, setPendingFilters] = useState({ search: '', date: '' });
+  const [pendingFilters, setPendingFilters] = useState({ search: '', date: '', dueStatus: 'all' });
   const [globalSearch, setGlobalSearch] = useState('');
   const [globalSearchFocused, setGlobalSearchFocused] = useState(false);
   const [remoteProducts, setRemoteProducts] = useState([]);
@@ -3475,7 +3468,22 @@ function App() {
   const [selectedPaymentCustomer, setSelectedPaymentCustomer] = useState(null);
   const [paymentModalTarget, setPaymentModalTarget] = useState(null);
   const [paymentModalForm, setPaymentModalForm] = useState({ amount: '', mode: 'cash', reference_no: '', note: '', date: today() });
-  const [pendingStatusFilter, setPendingStatusFilter] = useState('all');
+  const pendingStatusFilter = pendingFilters.dueStatus || 'all';
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [branchQuery, setBranchQuery] = useState('');
+  const [ledgerTarget, setLedgerTarget] = useState(null);
+  const openLedger = (mode, id, name, asOf) => {
+    setLedgerTarget({ mode, id, name, asOf });
+    setSelectedPaymentCustomer(null);
+    setActivePage('ledger');
+  };
+  useEffect(() => {
+    if (active !== 'ledger') setLedgerTarget(null);
+  }, [active]);
+  useEffect(() => {
+    setHistoryQuery('');
+    setCustomerDrawerTab('all');
+  }, [selectedPaymentCustomer?.customer_id, selectedPaymentCustomer?.id]);
   const [openShareDropdownId, setOpenShareDropdownId] = useState(null);
   const [shareModalTarget, setShareModalTarget] = useState(null);
   const [shareModalLoading, setShareModalLoading] = useState(false);
@@ -3530,7 +3538,7 @@ function App() {
     if (!customer) return;
     const custId = customer.id || customer.customer_id;
     const localSales = (data.sales || []).filter((s) => Number(s.customer_id) === Number(custId));
-    const pendingVal = Number(customer.pending_amount ?? localSales.reduce((s, a) => s + Number(a.pending_amount || 0), 0));
+    const pendingVal = Number(customer.pending_amount ?? customer.pending ?? localSales.reduce((s, a) => s + Number(a.pending_amount || 0), 0));
     const custRecord = {
       ...customer,
       customer_id: custId,
@@ -3614,6 +3622,7 @@ function App() {
     .filter((section) => section.items.length);
 
   const lowStockAlerts = useMemo(() => combineLowStockAlerts(data.dashboard?.lowStock), [data.dashboard?.lowStock]);
+  const lowStockCount = data.dashboard?.lowStockCount ?? lowStockAlerts.length;
 
   const mobileNavItems = useMemo(() => {
     if (role === 'customer' || role === 'user') {
@@ -3627,7 +3636,7 @@ function App() {
     }
     if (role === 'supplier') {
       return [
-        { id: 'dashboard', label: 'Dashboard', Icon: BarChart3 },
+        { id: 'dashboard', label: 'Home', Icon: BarChart3 },
         { id: 'prices', label: 'Prices', Icon: IndianRupee },
         { id: 'spares', label: 'Spares', Icon: Cpu },
         { id: 'models', label: 'Models', Icon: Smartphone },
@@ -3636,22 +3645,22 @@ function App() {
     }
     if (role === 'shopkeeper' || role === 'admin') {
       return [
-        { id: 'dashboard', label: 'Dashboard', Icon: BarChart3 },
+        { id: 'dashboard', label: 'Home', Icon: BarChart3 },
         { id: 'sales', label: 'Sales', Icon: ReceiptText },
-        { id: 'stock', label: 'Stock', Icon: Package, badge: lowStockAlerts.length },
+        { id: 'stock', label: 'Stock', Icon: Package, badge: lowStockCount },
         { id: 'payments', label: 'Pending', Icon: CreditCard },
         { id: 'more', label: 'More', Icon: Menu, action: () => setOpen(true) },
       ];
     }
     // Superadmin
     return [
-      { id: 'dashboard', label: 'Dashboard', Icon: BarChart3 },
+      { id: 'dashboard', label: 'Home', Icon: BarChart3 },
       { id: 'sales', label: 'Sales', Icon: ReceiptText },
-      { id: 'stock', label: 'Stock', Icon: Package, badge: lowStockAlerts.length },
+      { id: 'stock', label: 'Stock', Icon: Package, badge: lowStockCount },
       { id: 'ledger', label: 'Ledger', Icon: BookOpen },
       { id: 'more', label: 'More', Icon: Menu, action: () => setOpen(true) },
     ];
-  }, [role, lowStockAlerts.length]);
+  }, [role, lowStockCount]);
   const currentPageMeta = pageMetaById[active] || {
     group: 'Workspace',
     title: active.replace('-', ' '),
@@ -3664,7 +3673,7 @@ function App() {
     ? selectedShopRecord?.name || 'Selected branch'
     : 'All branches';
   const workspaceScope = role === 'shopkeeper' ? session.shop_name : selectedShopName;
-  const pageWorkspaceScope = role === 'superadmin' && active === 'dashboard' ? 'All branches' : workspaceScope;
+  const pageWorkspaceScope = role === 'superadmin' && active === 'dashboard' ? 'All locations' : workspaceScope;
   const showGlobalSearch = active === 'dashboard';
   const needsSpecificShop = role === 'superadmin' && !shopId;
   const shopCountDependency = active === 'stock' ? data.shops.length : 0;
@@ -3749,7 +3758,7 @@ function App() {
 
   useEffect(() => {
     const handleEscape = (event) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog.ps-product-panel[open]')) return;
       setGlobalSearchFocused(false);
       setOpen(false);
       setTransferDrawerOpen(false);
@@ -3798,7 +3807,7 @@ function App() {
       if (prev === 'shopkeepers') setShopkeeperSearch('');
       if (prev === 'customers') setCustomerFilters((f) => ({ ...f, search: '' }));
       if (prev === 'sales') setSalesFilters((f) => ({ ...f, search: '' }));
-      if (prev === 'payments') setPendingFilters((f) => ({ ...f, search: '' }));
+      if (prev === 'payments') setPendingFilters((f) => ({ ...f, search: '', dueStatus: 'all' }));
     }
     prevActiveRef.current = active;
   }, [active]);
@@ -3880,6 +3889,7 @@ function App() {
 
     if (result.kind === 'customer') {
       if (role === 'superadmin' && result.item?.shop_id) setSelectedShop(String(result.item.shop_id));
+      setCustomerFilters({ search: result.item?.mobile || result.title, status: '' });
       setActivePage('customers');
       return;
     }
@@ -4204,7 +4214,7 @@ function App() {
     const requestId = ++pageLoadSequences.current.pending;
     if (!background) setPageLoading((prev) => ({ ...prev, pending: true }));
     try {
-      const hasSearch = Boolean(filters?.search?.trim() || filters?.date);
+      const hasSearch = Boolean(filters?.search?.trim() || filters?.date || (filters?.dueStatus && filters.dueStatus !== 'all'));
       if (hidePending && !hasSearch) {
         setData((prev) => ({ ...prev, pending: [] }));
         return;
@@ -4214,6 +4224,7 @@ function App() {
       params.set('limit', String(pendingPager.limit));
       if (filters?.search?.trim()) params.set('search', filters.search.trim());
       if (filters?.date) params.set('date', filters.date);
+      if (filters?.dueStatus && filters.dueStatus !== 'all') params.set('dueStatus', filters.dueStatus);
       const response = await authedFetch(`/pending-payments?${params.toString()}`);
       if (requestId !== pageLoadSequences.current.pending) return;
       const rows = getPaginatedRows(response);
@@ -4512,7 +4523,7 @@ function App() {
         }
       }
       if (tab === 'reports') await loadReportsPage({ currentShop });
-      if (tab === 'catalog') set('catalog', await api(`/catalog?${new URLSearchParams(catalogFilters).toString()}`));
+      if (tab === 'catalog') set('catalog', await api('/catalog'));
       if (tab === 'purchase-bills') {
         if (!data.reference?.suppliers?.length) {
           try {
@@ -4938,7 +4949,7 @@ function App() {
   }, [active, selectedShop, deferredSalesFilters, salesPager.page, salesPager.limit, session?.token, authReady, hideSales]);
 
   useEffect(() => {
-    const hasSearch = Boolean(deferredPendingFilters?.search?.trim() || deferredPendingFilters?.date);
+    const hasSearch = Boolean(deferredPendingFilters?.search?.trim() || deferredPendingFilters?.date || deferredPendingFilters?.dueStatus !== 'all');
     if (!session || !authReady || role === 'customer' || active !== 'payments' || (hidePending && !hasSearch)) return;
     loadPendingPage({ page: pendingPager.page, filters: deferredPendingFilters });
   }, [active, selectedShop, deferredPendingFilters, pendingPager.page, pendingPager.limit, session?.token, authReady, hidePending]);
@@ -4970,7 +4981,7 @@ function App() {
     if (active === 'stock') loadStockPage({ filters: deferredStockFilters, background });
     else if (active === 'sales') loadSalesPage({ filters: deferredSalesFilters, background });
     else if (active === 'payments') {
-      if (!hidePending || deferredPendingFilters.search?.trim() || deferredPendingFilters.date) {
+      if (!hidePending || deferredPendingFilters.search?.trim() || deferredPendingFilters.date || deferredPendingFilters.dueStatus !== 'all') {
         loadPendingPage({ filters: deferredPendingFilters, background });
       }
     } else if (active === 'customers') {
@@ -6531,6 +6542,24 @@ function App() {
     }
   };
 
+  const saveListPrice = async (productId, price) => {
+    const result = await authedFetch(`/products/${productId}`, {
+      method: 'PUT', body: JSON.stringify({ sale_price: price, shop_id: shopId || undefined }),
+    });
+    if (result?.success === false) throw new Error(result.error || 'Could not update the price.');
+    showToast('Selling price updated', 'success');
+    // Keep all currently loaded catalog views in sync without resetting search or pagination.
+    setData(prev => {
+      const next = { ...prev };
+      for (const key of ['products', 'productResults', 'stock', 'catalog']) {
+        next[key] = prev[key].map(item => String(item.product_id || item.id) === String(productId)
+          ? { ...item, sale_price: price, retail_price: price, official_price: result?.data?.official_price ?? price }
+          : item);
+      }
+      return next;
+    });
+  };
+
   const editProduct = (product) => {
     const prodId = product.product_id || product.id;
     setEditingProductId(String(prodId));
@@ -6635,6 +6664,7 @@ function App() {
     });
   };
 
+  const collectionDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
   const getDueDateInfo = (dueDateStr) => {
     if (!dueDateStr) return { label: 'Not Set', shortLabel: 'No Date', type: 'none', daysDiff: null, color: 'slate', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' };
     const raw = String(dueDateStr).split('T')[0];
@@ -6643,13 +6673,7 @@ function App() {
       return { label: dueDateStr, shortLabel: 'Date', type: 'none', daysDiff: null, color: 'slate', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' };
     }
     const [y, m, d] = parts;
-    const targetDate = new Date(y, m - 1, d);
-    const todayDate = new Date();
-    todayDate.setHours(0, 0, 0, 0);
-    targetDate.setHours(0, 0, 0, 0);
-    
-    const diffTime = targetDate.getTime() - todayDate.getTime();
-    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round((Date.UTC(y, m - 1, d) - Date.parse(collectionDate)) / 86400000);
     
     if (diffDays < 0) {
       const overdueDays = Math.abs(diffDays);
@@ -8136,36 +8160,16 @@ function App() {
     return {
       totalPendingAmount,
       totalCustomers,
-      overdueCustomers,
-      dueTodayCustomers,
+      overdueCustomers: summary?.overdueCustomers ?? overdueCustomers,
+      dueTodayCustomers: summary?.dueTodayCustomers ?? dueTodayCustomers,
+      upcomingCustomers: summary?.upcomingCustomers ?? list.filter(item => getDueDateInfo(item.due_date).type === 'upcoming').length,
+      undatedCustomers: summary?.undatedCustomers ?? list.filter(item => !item.due_date).length,
       totalPendingInvoices,
     };
   }, [data.pending, data.pendingSummary, pendingPager.total]);
 
-  const filteredPendingCustomers = useMemo(() => {
-    let list = data.pending || [];
-    const query = (pendingFilters.search || '').trim().toLowerCase();
-    if (query) {
-      list = list.filter((item) => {
-        const name = String(item.customer_name || item.name || '').toLowerCase();
-        const mobile = String(item.mobile || '').toLowerCase();
-        const address = String(item.address || '').toLowerCase();
-        const shop = String(item.shop_name || '').toLowerCase();
-        const invoices = (item.items || []).some((inv) =>
-          String(inv.invoice_number || '').toLowerCase().includes(query)
-        );
-        return name.includes(query) || mobile.includes(query) || address.includes(query) || shop.includes(query) || invoices;
-      });
-    }
-    if (pendingStatusFilter === 'overdue') {
-      list = list.filter((item) => getDueDateInfo(item.due_date).type === 'overdue');
-    } else if (pendingStatusFilter === 'due_today') {
-      list = list.filter((item) => getDueDateInfo(item.due_date).type === 'today');
-    } else if (pendingStatusFilter === 'upcoming') {
-      list = list.filter((item) => getDueDateInfo(item.due_date).type === 'upcoming');
-    }
-    return list;
-  }, [data.pending, pendingFilters.search, pendingStatusFilter]);
+  // Search and due-date grouping are applied before pagination on the server.
+  const filteredPendingCustomers = data.pending || [];
 
   const shopkeeperQuery = normalizedText(deferredShopkeeperSearch);
   const visibleShopkeepers = useMemo(() => {
@@ -8459,7 +8463,7 @@ function App() {
           />
         )}
       </AnimatePresence>
-      <aside className={`sidebar ${open ? 'show' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
+      <aside id="shop-navigation" className={`sidebar ${open ? 'show' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div className="sidebar-head">
           <div className="brand-mark"><Store size={23} /></div>
           <div className="sidebar-brand-copy">
@@ -8475,12 +8479,12 @@ function App() {
           >
             <ChevronLeft size={17} />
           </button>
-          <button type="button" className="icon mobile-only" onClick={() => setOpen(false)}><X size={18} /></button>
+          <button type="button" aria-label="Close menu" className="icon mobile-only" onClick={() => setOpen(false)}><X size={18} /></button>
         </div>
         <div className="sidebar-workspace-card">
           <span>Workspace</span>
           {role === 'superadmin' ? (
-            <select value={selectedShop} onChange={(e) => setSelectedShop(e.target.value)}>
+            <select aria-label="Workspace" value={selectedShop} onChange={(e) => setSelectedShop(e.target.value)}>
               <option value="">All branches</option>
               {data.shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
             </select>
@@ -8527,22 +8531,25 @@ function App() {
 
       <main className="workspace">
         <header className="topbar">
-          <button type="button" className="icon mobile-only" onClick={() => setOpen(true)}><Menu size={20} /></button>
+          <button type="button" aria-label="Open menu" aria-expanded={open} aria-controls="shop-navigation" className="icon mobile-only" onClick={() => setOpen(true)}><Menu size={20} /></button>
           <div className="page-title min-w-0">
             <span className="eyebrow hidden sm:block">{currentPageMeta.group} / {pageWorkspaceScope}</span>
             <h1 className="text-sm sm:text-lg font-black text-slate-900 truncate">{currentPageMeta.title}</h1>
-            <p className="hidden md:block">{currentPageMeta.description}</p>
+            <p className="hidden md:block">{active === 'dashboard'
+              ? new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })
+              : currentPageMeta.description}</p>
           </div>
           <div className="topbar-actions ml-auto flex items-center gap-1.5 sm:gap-2">
-            {role !== 'customer' && lowStockAlerts.length > 0 && (
+            {role !== 'customer' && lowStockCount > 0 && (
               <button
                 type="button"
                 className="notification-button"
                 onClick={() => setActivePage('low-stock')}
-                title="View Low & Out of Stock Alerts"
+                title="View low stock alerts"
+                aria-label={`View ${lowStockCount} low stock alerts`}
               >
                 <AlertTriangle size={15} />
-                <span>{lowStockAlerts.length}</span>
+                <span>{lowStockCount}</span>
               </button>
             )}
             {role !== 'customer' && (
@@ -8622,7 +8629,6 @@ function App() {
           {active === 'dashboard' && data.dashboard && (
             <PageWrapper activeKey="dashboard" key="dashboard">
               <RedesignedDashboard
-                session={session}
                 role={role}
                 data={data}
                 dashboardWarehouseStock={dashboardWarehouseStock}
@@ -8634,10 +8640,11 @@ function App() {
                 joinUniqueText={joinUniqueText}
                 setSelectedProductDetails={setSelectedProductDetails}
                 setActivePage={setActivePage}
-                trendFromValue={trendFromValue}
-                onAddProduct={() => setActivePage('stock')}
-                onCreateSale={() => { cancelEditSale(); setActivePage('sales'); }}
-                onImportStock={() => setActivePage('supplier-import')}
+                saleInProgress={Boolean(forms.sale.editing_sale_id || forms.sale.customer_id || forms.sale.items?.some(item => item.product_id))}
+                editingProduct={Boolean(editingProductId)}
+                onAddProduct={() => setActivePage('stock?action=add-product')}
+                onCreateSale={() => setActivePage('sales')}
+                onImportStock={() => setActivePage('import')}
                 globalSearch={globalSearch}
                 setGlobalSearch={setGlobalSearch}
                 globalSearchFocused={globalSearchFocused}
@@ -8665,6 +8672,11 @@ function App() {
           {active === 'shops' && (
             <PageWrapper activeKey="shops" key="shops">
               <section className="space">
+                <div className="ps-toolbar">
+                  <input type="search" aria-label="Find a location" placeholder="Find a branch, area or phone" value={branchQuery} onChange={e => setBranchQuery(e.target.value)} />
+                  <button className="soft" type="button" onClick={() => setActivePage('shopkeepers')}><Users size={16} /> Manage staff</button>
+                </div>
+                <details className="ps-disclosure ps-panel"><summary>Add a branch</summary>
                 <FormPanel title="Add branch" action="Add shop" onSubmit={() => post('/shops', 'shop', 'Shop created')}>
                   <Input label="Shop name" className="md:col-span-2" value={forms?.shop?.name || ''} onChange={(v) => setForms({ ...forms, shop: { ...(forms?.shop || {}), name: v } })} />
                   <Input label="Area" className="md:col-span-2" value={forms?.shop?.area || ''} onChange={(v) => setForms({ ...forms, shop: { ...(forms?.shop || {}), area: v } })} />
@@ -8688,8 +8700,9 @@ function App() {
                     </select>
                   </div>
                 </FormPanel>
+                </details>
                 <CardGrid 
-                  items={data?.shops || []} 
+                  items={(data.shops || []).filter(shop => [shop.name, shop.area, shop.phone].join(' ').toLowerCase().includes(branchQuery.trim().toLowerCase()))}
                   onItemClick={role === 'superadmin' ? viewShopDetails : null}
                   render={(shop) => {
                     const resolvedBranchCust = findBestMatchingBranchCustomer(shop, (data.customers || []).concat(warehouseCustomerOptions));
@@ -8993,6 +9006,7 @@ function App() {
             <PageWrapper activeKey="import" key="import">
               <React.Suspense fallback={<div className="p-8"><SmartSkeletonWrapper type="card" count={3} /></div>}>
                 <SupplierImportWorkspace
+                  preferredShopId={shopId}
                   data={data}
                   api={authedFetch}
                   setGlobalToast={showToast}
@@ -9004,6 +9018,7 @@ function App() {
 
           {active === 'brands' && role !== 'customer' && (
             <PageWrapper activeKey="brands" key="brands">
+              <button type="button" className="ps-link mb-3 self-start" onClick={() => setActivePage('manufacturing-brands')}>View part manufacturers ↗</button>
               <BrandsPage
                 session={session}
                 setGlobalToast={showToast}
@@ -9025,6 +9040,7 @@ function App() {
 
           {active === 'manufacturing-brands' && role !== 'customer' && (
             <PageWrapper activeKey="manufacturing-brands" key="manufacturing-brands">
+              <button type="button" className="ps-link mb-3 self-start" onClick={() => setActivePage('brands')}>View device brands ↗</button>
               <ManufacturingBrandsPage
                 session={session}
                 setGlobalToast={showToast}
@@ -9042,6 +9058,7 @@ function App() {
           {active === 'suppliers' && role !== 'customer' && (
             <PageWrapper activeKey="suppliers" key="suppliers">
               <SuppliersPage
+                  onOpenLedger={openLedger}
                 session={session}
                 setGlobalToast={showToast}
                 api={authedFetch}
@@ -9110,6 +9127,7 @@ function App() {
           {active === 'ledger' && role !== 'customer' && (
             <PageWrapper activeKey="ledger" key="ledger">
               <PartyLedger
+                  initialParty={ledgerTarget}
                 session={session}
                 api={authedFetch}
                 setGlobalToast={showToast}
@@ -9123,6 +9141,7 @@ function App() {
           {active === 'aging' && role !== 'customer' && (
             <PageWrapper activeKey="aging" key="aging">
               <AgingReport
+                  onOpenLedger={openLedger}
                 session={session}
                 api={authedFetch}
                 setGlobalToast={showToast}
@@ -9198,6 +9217,7 @@ function App() {
 
           {active === 'prices' && role !== 'customer' && (
             <PageWrapper activeKey="prices" key="prices">
+              <PageLinks active={active} onSelect={setActivePage} showPrices={role !== 'customer' && role !== 'user'} />
               <PricesPage
                 role={role}
                 shopId={shopId}
@@ -9216,6 +9236,7 @@ function App() {
                 onPageChange={(page) => setProductPager((prev) => ({ ...prev, page }))}
                 onPageSizeChange={(limit) => setProductPager((prev) => ({ ...prev, page: 1, limit: Number(limit) }))}
                 onViewDetails={setSelectedProductDetails}
+                onSavePrice={saveListPrice}
                 onEditProduct={editProduct}
                 onCloneProduct={cloneProduct}
                 onDeleteProduct={deleteProduct}
@@ -9228,6 +9249,7 @@ function App() {
 
           {active === 'tools' && (
             <PageWrapper activeKey="tools" key="tools">
+              <PageLinks active={active} onSelect={setActivePage} showPrices={role !== 'customer' && role !== 'user'} />
               <PricesPage
                 role={role}
                 shopId={shopId}
@@ -9243,6 +9265,7 @@ function App() {
                 onExportProducts={(exportItems) => exportExcel('tools', {}, exportItems || toolsItems)}
                 onSearchChange={(value) => { setProductPager((prev) => ({ ...prev, page: 1 })); setToolsSearch(value); }}
                 onViewDetails={setSelectedProductDetails}
+                onSavePrice={saveListPrice}
                 onEditProduct={editProduct}
                 onCloneProduct={cloneProduct}
                 onDeleteProduct={deleteProduct}
@@ -9257,6 +9280,7 @@ function App() {
 
           {active === 'spares' && (
             <PageWrapper activeKey="spares" key="spares">
+              <PageLinks active={active} onSelect={setActivePage} showPrices={role !== 'customer' && role !== 'user'} />
               <PricesPage
                 role={role}
                 shopId={shopId}
@@ -9272,6 +9296,7 @@ function App() {
                 onExportProducts={(exportItems) => exportExcel('spares', {}, exportItems || sparesItems)}
                 onSearchChange={(value) => { setProductPager((prev) => ({ ...prev, page: 1 })); setSparesSearch(value); }}
                 onViewDetails={setSelectedProductDetails}
+                onSavePrice={saveListPrice}
                 onEditProduct={editProduct}
                 onCloneProduct={cloneProduct}
                 onDeleteProduct={deleteProduct}
@@ -9286,6 +9311,7 @@ function App() {
 
           {active === 'battery' && (
             <PageWrapper activeKey="battery" key="battery">
+              <PageLinks active={active} onSelect={setActivePage} showPrices={role !== 'customer' && role !== 'user'} />
               <PricesPage
                 role={role}
                 shopId={shopId}
@@ -9301,6 +9327,7 @@ function App() {
                 onExportProducts={(exportItems) => exportExcel('battery', {}, exportItems || batteryItems)}
                 onSearchChange={(value) => { setProductPager((prev) => ({ ...prev, page: 1 })); setBatterySearch(value); }}
                 onViewDetails={setSelectedProductDetails}
+                onSavePrice={saveListPrice}
                 onEditProduct={editProduct}
                 onCloneProduct={cloneProduct}
                 onDeleteProduct={deleteProduct}
@@ -9315,6 +9342,7 @@ function App() {
 
           {active === 'oca-glass' && (
             <PageWrapper activeKey="oca-glass" key="oca-glass">
+              <PageLinks active={active} onSelect={setActivePage} showPrices={role !== 'customer' && role !== 'user'} />
               <PricesPage
                 role={role}
                 shopId={shopId}
@@ -9330,6 +9358,7 @@ function App() {
                 onExportProducts={(exportItems) => exportExcel('oca-glass', {}, exportItems || ocaGlassItems)}
                 onSearchChange={(value) => { setProductPager((prev) => ({ ...prev, page: 1 })); setOcaSearch(value); }}
                 onViewDetails={setSelectedProductDetails}
+                onSavePrice={saveListPrice}
                 onEditProduct={editProduct}
                 onCloneProduct={cloneProduct}
                 onDeleteProduct={deleteProduct}
@@ -9344,6 +9373,7 @@ function App() {
 
           {active === 'other-category' && (
             <PageWrapper activeKey="other-category" key="other-category">
+              <PageLinks active={active} onSelect={setActivePage} showPrices={role !== 'customer' && role !== 'user'} />
               <PricesPage
                 role={role}
                 shopId={shopId}
@@ -9359,6 +9389,7 @@ function App() {
                 onExportProducts={(exportItems) => exportExcel('other-category', {}, exportItems || otherCategoryItems)}
                 onSearchChange={(value) => { setProductPager((prev) => ({ ...prev, page: 1 })); setOtherCategorySearch(value); }}
                 onViewDetails={setSelectedProductDetails}
+                onSavePrice={saveListPrice}
                 onEditProduct={editProduct}
                 onCloneProduct={cloneProduct}
                 onDeleteProduct={deleteProduct}
@@ -9450,6 +9481,7 @@ function App() {
                 {needsSpecificShop && (
                   <div className="loading">Choose one shop from the top-right filter before adding customers or purchases.</div>
                 )}
+                <details className="ps-disclosure ps-panel"><summary>New customer with opening balance</summary>
                 <FormPanel title="Add customer" action="Add customer" onSubmit={() => post('/customers', 'customer', 'Customer added')} disabled={saving || needsSpecificShop}>
                   <Input label="Name" maxLength={255} className="md:col-span-1" value={forms.customer.name} onChange={(v) => setForms({ ...forms, customer: { ...forms.customer, name: v } })} />
                   <Input label="Mobile" maxLength={30} className="md:col-span-1" value={forms.customer.mobile} onChange={(v) => setForms({ ...forms, customer: { ...forms.customer, mobile: v } })} />
@@ -9492,6 +9524,7 @@ function App() {
                     </div>
                   </div>
                 </FormPanel>
+                </details>
                 <div className="catalog-toolbar panel sales-toolbar">
                   <div className="searchbox">
                     <Search size={18} />
@@ -9558,7 +9591,7 @@ function App() {
                   <>
                     {/* Customer List as Rows / Table */}
                     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                  <div className="overflow-x-auto">
+                  <div className="ps-scroll ps-accounts ps-customers">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -9600,7 +9633,7 @@ function App() {
                                 <td className="py-3.5 px-4 text-center font-bold text-slate-400">
                                   {idx + 1}
                                 </td>
-                                <td className="py-3.5 px-4 font-bold text-slate-900">
+                                <td data-wide="true" className="py-3.5 px-4 font-bold text-slate-900">
                                   <div className="flex items-center gap-2.5">
                                     <div className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center border shrink-0 ${
                                       isWholesaler 
@@ -9611,7 +9644,7 @@ function App() {
                                     </div>
                                     <div>
                                       <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="font-bold text-slate-900 text-[13px]">{customer.name}</span>
+                                        <button className="ps-link" type="button" onClick={() => openCustomerLedgerDrawer(customer)}>{customer.name}</button>
                                         {isCash ? (
                                           <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                             Default Cash
@@ -9632,13 +9665,13 @@ function App() {
                                     </div>
                                   </div>
                                 </td>
-                                <td className="py-3.5 px-4 font-medium text-slate-700">
+                                <td data-field="Mobile" className="py-3.5 px-4 font-medium text-slate-700">
                                   {customer.mobile || <span className="text-slate-400">-</span>}
                                 </td>
-                                <td className="py-3.5 px-4 text-slate-600 max-w-[180px] truncate" title={customer.address || ''}>
+                                <td data-field="Address" className="py-3.5 px-4 text-slate-600 max-w-[180px] truncate" title={customer.address || ''}>
                                   {customer.address || <span className="text-slate-400">-</span>}
                                 </td>
-                                <td className="py-3.5 px-4">
+                                <td data-field="GSTIN" className="py-3.5 px-4">
                                   {customer.gstin ? (
                                     <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200 tracking-wider">
                                       {customer.gstin}
@@ -9647,7 +9680,7 @@ function App() {
                                     <span className="text-slate-400 text-[11px]">-</span>
                                   )}
                                 </td>
-                                <td className="py-3.5 px-4 text-center">
+                                <td data-field="Purchases" className="py-3.5 px-4 text-center">
                                   <div className="inline-flex flex-col items-center justify-center gap-1">
                                     <span 
                                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
@@ -9669,7 +9702,7 @@ function App() {
                                     )}
                                   </div>
                                 </td>
-                                <td className="py-3.5 px-4 text-right">
+                                <td data-field="Pending balance" className="py-3.5 px-4 text-right">
                                   {pendingVal > 0 ? (
                                     <strong className="text-sm font-black text-rose-600">
                                       {currency(pendingVal)}
@@ -9689,7 +9722,7 @@ function App() {
                                     </strong>
                                   )}
                                 </td>
-                                <td className="py-3.5 px-4 text-right">
+                                <td data-wide="true" className="py-3.5 px-4 text-right">
                                   <div className="flex items-center justify-end gap-1.5">
                                     {/* Get Statement Button */}
                                     <button
@@ -9719,7 +9752,7 @@ function App() {
                                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 transition-colors cursor-pointer shadow-2xs"
                                       title="View Complete Customer Details & Purchases"
                                     >
-                                      <Eye size={13} /> View Detail
+                                      <Eye size={13} /> History
                                     </button>
 
                                     {/* Edit Customer */}
@@ -9917,7 +9950,7 @@ function App() {
                             </div>
 
                             {/* Middle: Financials (Total Purchases, Paid, Pending / Advance) */}
-                            <div className="lg:col-span-5 grid grid-cols-3 gap-2 text-center sm:text-left bg-slate-50/90 p-3 rounded-xl border border-slate-100">
+                            <div className="ps-sale-totals lg:col-span-5 grid grid-cols-3 gap-2 text-center sm:text-left bg-slate-50/90 p-3 rounded-xl border border-slate-100">
                               <div>
                                 <span className="block text-[10px] uppercase font-bold text-slate-400">Total Purchases</span>
                                 <strong className="text-xs font-black text-slate-900">{currency(group.total_purchase_amount)}</strong>
@@ -10204,6 +10237,7 @@ function App() {
                 />
               ) : (
                 <BranchOrderStockPage
+                  initialView="history"
                   authedFetch={authedFetch}
                   showToast={showToast}
                   currentShop={shopId}
@@ -10312,6 +10346,7 @@ function App() {
                   </div>
                 </div>
 
+                <p className="text-sm text-slate-600">Accounts are grouped by the earliest unpaid due date. Totals cover all matching accounts.</p>
                 {/* 2. SEARCH & FILTER TOOLBAR */}
                 <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
                   {/* Search box */}
@@ -10319,7 +10354,7 @@ function App() {
                     <Search size={16} className="text-slate-400 shrink-0" />
                     <input 
                       className="bg-transparent text-xs w-full focus:outline-none text-slate-800 font-medium placeholder:text-slate-400"
-                      placeholder="Search customer, mobile, shop, or product..."
+                      placeholder="Customer, phone, address or invoice number"
                       value={pendingFilters.search}
                       onChange={(e) => setPendingFilters({ ...pendingFilters, search: e.target.value })}
                     />
@@ -10329,60 +10364,24 @@ function App() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <input 
                       type="date" 
+                      aria-label="Invoice due date"
                       className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-medium focus:outline-none"
                       value={pendingFilters.date} 
                       onChange={(event) => setPendingFilters({ ...pendingFilters, date: event.target.value })} 
                     />
 
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => setPendingStatusFilter('all')}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                          pendingStatusFilter === 'all'
-                            ? 'bg-slate-900 text-white shadow-2xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        All ({data.pending.length})
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPendingStatusFilter('overdue')}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1 ${
-                          pendingStatusFilter === 'overdue'
-                            ? 'bg-rose-600 text-white shadow-2xs'
-                            : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                        }`}
-                      >
-                        🔴 Overdue ({pendingMetrics.overdueCustomers})
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPendingStatusFilter('due_today')}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1 ${
-                          pendingStatusFilter === 'due_today'
-                            ? 'bg-amber-600 text-white shadow-2xs'
-                            : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-                        }`}
-                      >
-                        🟠 Due Today ({pendingMetrics.dueTodayCustomers})
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPendingStatusFilter('upcoming')}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1 ${
-                          pendingStatusFilter === 'upcoming'
-                            ? 'bg-emerald-600 text-white shadow-2xs'
-                            : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
-                        }`}
-                      >
-                        🟢 Upcoming ({Math.max(0, pendingMetrics.totalCustomers - pendingMetrics.overdueCustomers - pendingMetrics.dueTodayCustomers)})
-                      </button>
-
+                      <FilterTabs label="Earliest unpaid due date" selected={pendingStatusFilter}
+                        onSelect={dueStatus => setPendingFilters(prev => ({ ...prev, dueStatus }))}
+                        options={[
+                          ['all', 'All', pendingMetrics.totalCustomers],
+                          ['overdue', 'Overdue', pendingMetrics.overdueCustomers],
+                          ['due_today', 'Due today', pendingMetrics.dueTodayCustomers],
+                          ['upcoming', 'Upcoming', pendingMetrics.upcomingCustomers],
+                          ['undated', 'No date', pendingMetrics.undatedCustomers],
+                        ]} />
+                      {(pendingFilters.search || pendingFilters.date || pendingStatusFilter !== 'all') &&
+                        <button type="button" className="ps-link" onClick={() => setPendingFilters({ search: '', date: '', dueStatus: 'all' })}>Reset filters</button>}
                       <button
                         type="button"
                         onClick={toggleHidePending}
@@ -10414,7 +10413,7 @@ function App() {
                   </div>
                 </div>
 
-                {hidePending && !pendingFilters.search?.trim() && !pendingFilters.date ? (
+                {hidePending && !pendingFilters.search?.trim() && !pendingFilters.date && pendingStatusFilter === 'all' ? (
                   <div className="bg-white rounded-2xl border border-dashed border-amber-300 p-10 text-center shadow-xs flex flex-col items-center justify-center gap-3">
                     <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shadow-2xs">
                       <EyeOff size={22} />
@@ -10438,7 +10437,7 @@ function App() {
                     {/* 3. CUSTOMER COLLECTIONS LEDGER TABLE */}
                     {filteredPendingCustomers.length > 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-                    <div className="overflow-x-auto">
+                    <div className="ps-scroll ps-accounts">
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
                           <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -10456,24 +10455,24 @@ function App() {
                             const allInvoices = item.items || [];
                             const totalInvoices = allInvoices.length;
                             const openInvoices = allInvoices.filter(inv => Number(inv.pending_amount || 0) > 0).length;
-                            const lastPurchase = item.items?.[0]?.sale_date || item.items?.[0]?.invoice_date || item.sale_date;
+                            const lastPurchase = allInvoices.map(inv => inv.invoice_date || inv.sale_date).filter(Boolean).sort().at(-1) || item.sale_date;
 
                             return (
                               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors group">
                                 {/* Customer info */}
-                                <td className="py-3.5 px-4">
+                                <td data-wide="true" className="py-3.5 px-4">
                                   <div className="flex items-center gap-3">
                                     <div className="w-8 h-8 rounded-full bg-teal-50 text-teal-800 font-black text-xs flex items-center justify-center border border-teal-200 shrink-0">
                                       {(item.customer_name || 'C').charAt(0).toUpperCase()}
                                     </div>
                                     <div>
                                       <div className="flex items-center gap-2 flex-wrap">
-                                        <h4 
+                                        <button type="button"
                                           className="font-bold text-slate-900 text-sm hover:text-teal-700 transition-colors cursor-pointer"
                                           onClick={() => setSelectedPaymentCustomer(item)}
                                         >
                                           {item.customer_name}
-                                        </h4>
+                                        </button>
                                         {(item.address || (data.customers || []).find(c => String(c.id) === String(item.customer_id || item.id))?.address) && (
                                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-0.5" title="Customer Address">
                                             📍 {item.address || (data.customers || []).find(c => String(c.id) === String(item.customer_id || item.id))?.address}
@@ -10488,7 +10487,7 @@ function App() {
                                 </td>
 
                                 {/* Pending / Advance Balance */}
-                                <td className="py-3.5 px-4 text-right">
+                                <td data-field="Pending balance" className="py-3.5 px-4 text-right">
                                   {Number(item.pending_amount) > 0 ? (
                                     <>
                                       <strong className="text-sm font-black text-slate-900 block">
@@ -10528,7 +10527,7 @@ function App() {
                                 </td>
 
                                 {/* Invoices Count */}
-                                <td className="py-3.5 px-4 text-center">
+                                <td data-field="Invoices" className="py-3.5 px-4 text-center">
                                   <button
                                     type="button"
                                     onClick={() => setSelectedPaymentCustomer(item)}
@@ -10551,12 +10550,12 @@ function App() {
                                 </td>
 
                                 {/* Last Invoice */}
-                                <td className="py-3.5 px-4 font-medium text-slate-600">
+                                <td data-field="Last invoice" className="py-3.5 px-4 font-medium text-slate-600">
                                   {lastPurchase ? formatDateDMY(lastPurchase) : 'Not set'}
                                 </td>
 
                                 {/* Due Date & Status */}
-                                <td className="py-3.5 px-4">
+                                <td data-field="Next due" className="py-3.5 px-4">
                                   <div className="flex flex-col gap-0.5">
                                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] border w-fit ${dueInfo.badgeClass}`}>
                                       <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
@@ -10569,7 +10568,7 @@ function App() {
                                 </td>
 
                                 {/* Actions */}
-                                <td className="py-3.5 px-4 text-right">
+                                <td data-wide="true" className="py-3.5 px-4 text-right">
                                   <div className="flex items-center justify-end gap-1.5">
                                     {/* Record Payment Button */}
                                     <button
@@ -10656,47 +10655,14 @@ function App() {
 
           {active === 'reports' && data.reports && (
             <PageWrapper activeKey="reports" key="reports">
-              <section className="space">
-                <section className="two-col">
-                  <section className="panel reports-panel">
-                    <h2>Pending by shop</h2>
-                    <div className="report-table pending-report-table">
-                      {data.reports.pendingByShop?.filter((row) => role === 'superadmin' || (row.shop_name !== 'Warehouse' && (!session?.shop_name || row.shop_name === session.shop_name)))?.length ? (
-                        data.reports.pendingByShop
-                          .filter((row) => role === 'superadmin' || (row.shop_name !== 'Warehouse' && (!session?.shop_name || row.shop_name === session.shop_name)))
-                          .map((row) => (
-                            <div className="report-row" key={row.shop_name}>
-                              <span>{row.shop_name}</span>
-                              <strong>{currency(row.pending)}</strong>
-                            </div>
-                          ))
-                      ) : <Empty title="No pending payments by shop" />}
-                    </div>
-                  </section>
-                  <section className="panel audit-history-panel reports-panel">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-                      <h2 className="!border-0 !pb-0 !m-0">Audit history</h2>
-                      {role === 'superadmin' && (
-                        <button 
-                          className="soft text-xs font-bold text-rose-600 hover:text-rose-800 border-rose-200 hover:border-rose-300 !px-3 !py-1.5 !min-h-[30px]" 
-                          type="button" 
-                          onClick={clearAuditLogs}
-                        >
-                          Clear Logs
-                        </button>
-                      )}
-                    </div>
-                    <div className="report-table audit-report-table">
-                      {data.reports.auditRows?.length ? data.reports.auditRows.map((row) => (
-                        <div className="report-row audit-row" key={row.id}>
-                          <span><b>{row.action}</b><small>{row.actor_name} · {row.created_at}</small></span>
-                          <span className="audit-details">{row.details}</span>
-                        </div>
-                      )) : <Empty title="No audit logs available" />}
-                    </div>
-                  </section>
-                </section>
-              </section>
+              <ReportWorkspace reports={data.reports} currency={currency}
+                onClear={role === 'superadmin' ? clearAuditLogs : null}
+                onInspect={id => {
+                  if (role === 'superadmin') setSelectedShop(String(id));
+                  setPendingFilters({ search: '', date: '', dueStatus: 'all' });
+                  if (hidePending) toggleHidePending();
+                  setActivePage('payments');
+                }} />
             </PageWrapper>
           )}
 
@@ -10704,12 +10670,13 @@ function App() {
             <PageWrapper activeKey="catalog" key="catalog">
               <section className="space">
                 <div className="catalog-toolbar panel">
-                  <div className="searchbox"><Search size={18} /><input placeholder="Search brand, model, category, or description..." value={catalogFilters.search} onChange={(e) => setCatalogFilters({ ...catalogFilters, search: e.target.value })} /></div>
-                  <select value={catalogFilters.brand} onChange={(e) => setCatalogFilters({ ...catalogFilters, brand: e.target.value })}><option value="">All brands</option>{data.reference.brands.map((item, idx) => <option key={`${item.id ?? ''}_${idx}`} value={item.name}>{item.name}</option>)}</select>
-                  <select value={catalogFilters.category} onChange={(e) => setCatalogFilters({ ...catalogFilters, category: e.target.value })}><option value="">All categories</option>{data.reference.categories.map((item, idx) => <option key={`${item.id ?? ''}_${idx}`} value={item.name}>{item.name}</option>)}</select>
-                  <select value={catalogFilters.colour} onChange={(e) => setCatalogFilters({ ...catalogFilters, colour: e.target.value })}><option value="">All colours</option>{data.reference.colours.map((item, idx) => <option key={`${item.id ?? ''}_${idx}`} value={item.name}>{item.name}</option>)}</select>
-                  <select value={catalogFilters.shopId} onChange={(e) => setCatalogFilters({ ...catalogFilters, shopId: e.target.value })}><option value="">All shops</option>{data.shops.map((s, idx) => <option key={`${s.id ?? ''}_${idx}`} value={s.id}>{s.name}</option>)}</select>
-                  <button className="primary" onClick={() => loadTab('catalog')}><Search size={17} /> Search</button>
+                  <button type="button" className="ps-link" onClick={() => setCatalogFilters({ search: '', brand: '', category: '', colour: '', shopId: '' })}>Reset filters</button>
+                  <div className="searchbox"><Search size={18} /><input aria-label="Search catalog" placeholder="Search brand, model, category, or description..." value={catalogFilters.search} onChange={(e) => setCatalogFilters({ ...catalogFilters, search: e.target.value })} /></div>
+                  <select aria-label="Brand" value={catalogFilters.brand} onChange={(e) => setCatalogFilters({ ...catalogFilters, brand: e.target.value })}><option value="">All brands</option>{data.reference.brands.map((item, idx) => <option key={`${item.id ?? ''}_${idx}`} value={item.name}>{item.name}</option>)}</select>
+                  <select aria-label="Category" value={catalogFilters.category} onChange={(e) => setCatalogFilters({ ...catalogFilters, category: e.target.value })}><option value="">All categories</option>{data.reference.categories.map((item, idx) => <option key={`${item.id ?? ''}_${idx}`} value={item.name}>{item.name}</option>)}</select>
+                  <select aria-label="Colour" value={catalogFilters.colour} onChange={(e) => setCatalogFilters({ ...catalogFilters, colour: e.target.value })}><option value="">All colours</option>{data.reference.colours.map((item, idx) => <option key={`${item.id ?? ''}_${idx}`} value={item.name}>{item.name}</option>)}</select>
+                  <select aria-label="Location" value={catalogFilters.shopId} onChange={(e) => setCatalogFilters({ ...catalogFilters, shopId: e.target.value })}><option value="">All shops</option>{data.shops.map((s, idx) => <option key={`${s.id ?? ''}_${idx}`} value={s.id}>{s.name}</option>)}</select>
+                  <span role="status" className="ps-count">{visibleCatalog.length} products</span>
                 </div>
                 <CardGrid className="catalog-grid" items={visibleCatalog} render={(product) => (
                   <>
@@ -10718,11 +10685,9 @@ function App() {
                     </div>
                     <h3 className="product-title" title={fullModelList(product)}>{productName(product)}</h3>
                     <p>{product.brand} · {product.category}</p>
-                    <p className="product-description" title={product.description || 'No description provided.'}>
-                      {product.description || 'No description provided.'}
-                    </p>
-                    <strong>{priceLabel(product.retail_price)}</strong>
-                    <small className="mb-2">{product.available_shops || 'Currently unavailable'}</small>
+                    {product.description && <p className="product-description">{product.description}</p>}
+                    <strong className="ps-price">{priceLabel(product.retail_price)}</strong>
+                    <small className="ps-availability">{product.available_shops || 'Currently unavailable'}</small>
                     <button className="soft w-full !min-h-[38px] text-xs font-bold mt-2" type="button" onClick={() => setSelectedProductDetails(product)}>View details</button>
                   </>
                 )} />
@@ -11306,14 +11271,12 @@ function App() {
         </AnimatePresence>
 
         {selectedProductDetails && (
-          <div className="fixed inset-0 z-50 bg-slate-50 dark:bg-slate-950 overflow-y-auto p-4 sm:p-6 lg:p-8 animate-fadeIn">
-            <div className="max-w-6xl mx-auto">
+          <ProductPanel onDismiss={() => setSelectedProductDetails(null)} label={productName(selectedProductDetails)}>
               <React.Suspense fallback={<div className="p-8"><SmartSkeletonWrapper type="card" count={2} /></div>}>
                 <ProductDetailPage
                   product={selectedProductDetails}
                   onBack={() => {
                     setSelectedProductDetails(null);
-                    setModelSearch('');
                   }}
                   onEdit={(prod) => {
                     setSelectedProductDetails(null);
@@ -11328,8 +11291,7 @@ function App() {
                   priceLabel={priceLabel}
                 />
               </React.Suspense>
-            </div>
-          </div>
+          </ProductPanel>
         )}
         <React.Suspense fallback={null}>
           <SalesReturnModal
@@ -11469,7 +11431,7 @@ function App() {
                           className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 transition-all flex items-center gap-1 cursor-pointer active:scale-95"
                           title="Download / View Complete Customer Ledger Statement"
                         >
-                          <BookOpen size={11} className="text-teal-600" /> Customer Ledger
+                          <BookOpen size={11} className="text-teal-600" /> Statement PDF
                         </button>
                         <button
                           type="button"
@@ -11516,14 +11478,14 @@ function App() {
                     </div>
 
                     <div className={`relative text-3xl sm:text-4xl font-black tracking-tight ${
-                      Number(selectedPaymentCustomer.pending_amount || selectedPaymentCustomer.pending || 0) > 0
+                      Number(selectedPaymentCustomer.pending_amount ?? selectedPaymentCustomer.pending ?? 0) > 0
                         ? 'text-amber-400'
                         : (Number(selectedPaymentCustomer.advance_balance || 0) > 0 ? 'text-cyan-400' : 'text-emerald-400')
                     }`}>
                       {hidePendingValues
                         ? '₹ ••••••'
-                        : Number(selectedPaymentCustomer.pending_amount || selectedPaymentCustomer.pending || 0) > 0
-                          ? currency(selectedPaymentCustomer.pending_amount || selectedPaymentCustomer.pending)
+                        : Number(selectedPaymentCustomer.pending_amount ?? selectedPaymentCustomer.pending ?? 0) > 0
+                          ? currency(selectedPaymentCustomer.pending_amount ?? selectedPaymentCustomer.pending)
                           : (Number(selectedPaymentCustomer.advance_balance || 0) > 0
                               ? `+${currency(selectedPaymentCustomer.advance_balance)} Cr`
                               : '₹0 (Settled)')}
@@ -11600,26 +11562,25 @@ function App() {
                     const unpaidInvoices = allCustomerInvoices.filter(sale => Number(sale.pending_amount || 0) > 0);
                     const paidInvoices = allCustomerInvoices.filter(sale => Number(sale.pending_amount || 0) <= 0);
 
-                    const displayedInvoices = customerDrawerTab === 'pending'
-                      ? unpaidInvoices
-                      : (customerDrawerTab === 'paid' ? paidInvoices : allCustomerInvoices);
+                    const invoices = customerDrawerTab === 'pending' ? unpaidInvoices : customerDrawerTab === 'paid' ? paidInvoices : allCustomerInvoices;
+                    const displayedInvoices = invoices.filter(sale =>
+                      [sale.invoice_number || 'INV-' + String(sale.id).padStart(6, '0'), sale.invoice_date, sale.sale_date, sale.product_name, ...(Array.isArray(sale.items) ? sale.items : []).map(i => i.product_name || i.short_name || i.name)]
+                        .join(' ').toLowerCase().includes(historyQuery.trim().toLowerCase())
+                    );
 
                     return (
                       <div>
                         <div className="flex items-center justify-between mb-2.5">
                           <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                             <ReceiptText size={14} className="text-teal-600" />
-                            Purchase & Payment History ({allCustomerInvoices.length})
+                            Invoices & payments ({allCustomerInvoices.length})
                           </h4>
-                          <button
-                            type="button"
-                            onClick={() => printCustomerStatementPDF(selectedPaymentCustomer)}
-                            className="text-xs font-bold text-teal-700 hover:text-teal-800 flex items-center gap-1 cursor-pointer transition-colors"
-                          >
-                            <FileText size={13} /> Complete Statement
-                          </button>
+                          {!hidePendingValues && <button className="ps-link" type="button" onClick={() =>
+                            openLedger('customer', selectedPaymentCustomer.customer_id || selectedPaymentCustomer.id, selectedPaymentCustomer.customer_name || selectedPaymentCustomer.name)
+                          }>Full ledger ↗</button>}
                         </div>
 
+                        <input type="search" className="mb-3 w-full" aria-label="Search this customer’s invoices" placeholder="Invoice number, model or date" value={historyQuery} onChange={e => setHistoryQuery(e.target.value)} />
                         {/* Tab Filter: All / Pending / Paid */}
                         <div className="flex items-center gap-1.5 p-1 bg-slate-200/80 rounded-xl mb-3 border border-slate-300/60">
                           <button
@@ -11653,7 +11614,7 @@ function App() {
 
                         {displayedInvoices.length === 0 ? (
                           <div className="p-6 text-center text-xs font-medium text-slate-500 bg-white rounded-2xl border border-slate-200 shadow-2xs">
-                            {customerDrawerTab === 'pending' ? 'No pending invoices for this customer.' : 'No invoices in this category.'}
+                            {historyQuery ? 'No matching invoices.' : customerDrawerTab === 'pending' ? 'No pending invoices for this customer.' : 'No invoices in this category.'}
                           </div>
                         ) : (
                           <div className="space-y-3">
@@ -12229,6 +12190,9 @@ function App() {
               key={id}
               whileTap={{ scale: 0.88 }}
               type="button"
+              aria-current={!action && isActive ? 'page' : undefined}
+              aria-expanded={action ? open : undefined}
+              aria-controls={action ? 'shop-navigation' : undefined}
               className={`mobile-nav-btn ${isActive ? 'active' : ''}`}
               onClick={() => {
                 if (action) {

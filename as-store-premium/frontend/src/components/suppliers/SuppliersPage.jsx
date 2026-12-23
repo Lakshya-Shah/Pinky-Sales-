@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, X, Tags, Search, AlertCircle, Check, Loader2, Togg
 import { exportSuppliersExcel } from '../../utils/excelExport';
 
 export default function SuppliersPage({
+  onOpenLedger,
   session,
   setGlobalToast,
   api,
@@ -97,7 +98,7 @@ export default function SuppliersPage({
           is_active: s.is_active !== undefined ? Boolean(s.is_active) : true,
         };
       })
-      .filter((s) => !searchVal || s.name.toLowerCase().includes(searchVal.toLowerCase()));
+      .filter(s => [s.name, s.mobile, s.email, s.contact_person, s.gstin, s.address].join(' ').toLowerCase().includes(searchVal.trim().toLowerCase()));
   }, [data.reference?.suppliers, data.products, searchVal, isSuperAdmin, session?.shop_id, selectedShop]);
 
   // Add / Edit Supplier submission
@@ -245,7 +246,7 @@ export default function SuppliersPage({
         <Search style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', width: '20px', height: '20px', color: '#64748b', pointerEvents: 'none' }} />
         <input
           type="text"
-          placeholder="Search supplier name..."
+          placeholder="Name, phone, GSTIN or address"
           value={searchVal}
           onChange={(e) => setInternalSearch(e.target.value)}
           style={{
@@ -384,6 +385,9 @@ export default function SuppliersPage({
                   )}
                 </div>
               )}
+                  <button type="button" className="ps-link" onClick={() => onOpenLedger('vendor', item.id, item.name)}>
+                    <BookOpen size={15} /> Bills &amp; balance
+                  </button>
             </div>
           </motion.div>
         ))}

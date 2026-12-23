@@ -356,9 +356,8 @@ export default function BrandsPage({
       {/* Header Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/90 border border-slate-200/80 rounded-3xl p-6 shadow-xl shadow-slate-200/40 backdrop-blur-xl">
         <div>
-          <span className="text-xs uppercase font-extrabold tracking-wider text-teal-600">Product Portfolio</span>
-          <h2 className="text-2xl font-black text-slate-900 mt-1">Product Brands</h2>
-          <p className="text-xs text-slate-500 font-medium">Browse hardware and spare parts catalog grouped by brand manufacturer.</p>
+          <h2 className="text-2xl font-black text-slate-900 mt-1">Device brands</h2>
+          <p className="mt-1 text-sm text-slate-500">Find compatible parts by phone maker.</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
           <span className="px-3 py-1.5 rounded-xl bg-teal-50 text-teal-700 font-extrabold text-xs border border-teal-200/60">
@@ -431,7 +430,7 @@ export default function BrandsPage({
         <Search style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', width: '20px', height: '20px', color: '#64748b', pointerEvents: 'none' }} />
         <input
           type="text"
-          placeholder="Search brand name..."
+          placeholder="Search Vivo, Samsung, Apple…"
           value={searchVal}
           onChange={(e) => onSearchChange ? onSearchChange(e.target.value) : setInternalSearch(e.target.value)}
           style={{
