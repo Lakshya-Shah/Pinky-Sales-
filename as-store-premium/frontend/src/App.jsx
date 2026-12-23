@@ -1103,11 +1103,17 @@ function BillSummary({ sale }) {
   );
 }
 
+function getSaleStockLimit(option, product, originalQuantity = 0) {
+  const liveStock = option ? option.stock : (product?.quantity || product?.stock);
+  return Math.max(0, Number(liveStock || 0)) + originalQuantity;
+}
+
 const SaleItemRow = React.memo(function SaleItemRow({
   item,
   idx,
   itemsLength,
   salesProductOptions,
+  originalStock,
   data,
   getProductAvailableColors,
   updateSaleItemProduct,
@@ -1131,11 +1137,17 @@ const SaleItemRow = React.memo(function SaleItemRow({
   const availableColors = getProductAvailableColors ? getProductAvailableColors(selectedProd) : [];
   const hasMultipleColours = availableColors.length > 1;
   const colorStockMap = selectedProd?.colour_stock || {};
+  const getColorStockLimit = (color) => {
+    const liveStock = colorStockMap[color];
+    if (liveStock === undefined) return null;
+    const originalQuantity = originalStock?.colors.get(String(color).trim().toLowerCase()) || 0;
+    return Math.max(0, Number(liveStock || 0)) + originalQuantity;
+  };
   const activeBreakdown = item.color_breakdown || [];
   const currentVariantValue = item.selected_colour || (activeBreakdown.length === 1 ? activeBreakdown[0].color : (activeBreakdown.length > 1 ? '__split__' : (availableColors[0] || '')));
 
   const selectedOption = (salesProductOptions || []).find((opt) => String(opt.id) === String(item.product_id));
-  const availableStock = selectedOption ? Math.max(0, Number(selectedOption.stock ?? 0)) : (selectedProd ? Math.max(0, Number(selectedProd.quantity || selectedProd.stock || 0)) : 0);
+  const availableStock = getSaleStockLimit(selectedOption, selectedProd, originalStock?.quantity);
   const currentQty = Number(item.quantity || 0);
   const isOutOfStock = Boolean(item.product_id) && availableStock <= 0;
   const isOverStock = Boolean(item.product_id) && availableStock > 0 && currentQty > availableStock;
@@ -1428,7 +1440,7 @@ const SaleItemRow = React.memo(function SaleItemRow({
           <div className="flex flex-wrap items-center gap-1 mb-2">
             {availableColors.map((color) => {
               const isSelected = activeBreakdown.some((b) => b.color === color);
-              const colorStockQty = colorStockMap[color] !== undefined ? colorStockMap[color] : null;
+              const colorStockQty = getColorStockLimit(color);
               return (
                 <button
                   key={color}
@@ -1455,7 +1467,7 @@ const SaleItemRow = React.memo(function SaleItemRow({
           {activeBreakdown.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 p-2 bg-white rounded-lg border border-slate-200">
               {activeBreakdown.map((b) => {
-                const colorStockQty = colorStockMap[b.color] !== undefined ? Number(colorStockMap[b.color]) : null;
+                const colorStockQty = getColorStockLimit(b.color);
                 const isColorOverStock = colorStockQty !== null && Number(b.qty || 0) > colorStockQty;
                 return (
                   <div key={b.color} className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-md border border-slate-200">
@@ -1669,6 +1681,23 @@ function SalesCreationWorkspace({
   }, [forms.sale?.customer_id]);
 
   const items = forms.sale?.items || [];
+  // The update restores the original allocations before reserving the revised quantities.
+  const originalItems = forms.sale?.editing_sale_id ? forms.sale.original_items : null;
+  const originalStockByProduct = useMemo(() => {
+    const stock = new Map();
+    for (const item of originalItems || []) {
+      const productId = String(item.product_id);
+      const entry = stock.get(productId) || { quantity: 0, colors: new Map() };
+      entry.quantity += Number(item.quantity || 0);
+      for (const part of item.color_breakdown || []) {
+        if (!part?.color) continue;
+        const key = String(part.color).trim().toLowerCase();
+        entry.colors.set(key, (entry.colors.get(key) || 0) + Number(part.qty || 0));
+      }
+      stock.set(productId, entry);
+    }
+    return stock;
+  }, [originalItems]);
   const productsTotal = items.reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
   const expenses = Array.isArray(forms.sale?.expenses) ? forms.sale.expenses : [];
   const extraExpensesTotal = expenses.reduce((sum, exp) => sum + Math.max(Number(exp.amount || 0), 0), 0);
@@ -1693,7 +1722,7 @@ function SalesCreationWorkspace({
     productTotals.forEach((dataItem, pid) => {
       const opt = (salesProductOptions || []).find((o) => String(o.id) === pid);
       const prod = (data.products || []).find((p) => String(p.id || p.product_id) === pid);
-      const avail = opt ? Math.max(0, Number(opt.stock || 0)) : (prod ? Math.max(0, Number(prod.quantity || prod.stock || 0)) : 0);
+      const avail = getSaleStockLimit(opt, prod, originalStockByProduct.get(pid)?.quantity);
       const prodName = opt?.clean_name || opt?.title || prod?.short_name || prod?.name || `Product #${pid}`;
 
       if (dataItem.totalQty > avail) {
@@ -1715,7 +1744,7 @@ function SalesCreationWorkspace({
     });
 
     return { errors, warningsByItemIndex, hasStockErrors: errors.length > 0 };
-  }, [items, salesProductOptions, data.products]);
+  }, [items, salesProductOptions, data.products, originalStockByProduct]);
 
   const handleAdjustQuantityToAvailable = (productId, availableQty) => {
     const targetIdx = (forms.sale?.items || []).findIndex((i) => String(i.product_id) === String(productId));
@@ -2113,6 +2142,7 @@ function SalesCreationWorkspace({
                   idx={idx}
                   itemsLength={items.length}
                   salesProductOptions={salesProductOptions}
+                  originalStock={originalStockByProduct.get(String(item.product_id))}
                   onSearchProduct={onSearchProduct}
                   isSearchingProducts={isSearchingProducts}
                   data={data}
@@ -5996,6 +6026,7 @@ function App() {
         paid_amount: sale.paid_amount !== undefined && sale.paid_amount !== null ? String(sale.paid_amount) : '0',
         payment_mode: sale.payment_mode || 'credit',
         notes: sale.notes || '',
+        original_items: saleItems,
         items: saleItems,
         expenses: saleExpenses,
       },
@@ -6167,7 +6198,7 @@ function App() {
       for (const [pid, reqQty] of requestedQtyByProduct.entries()) {
         const opt = (salesProductOptions || []).find((o) => String(o.id) === pid);
         const prod = (data.products || []).find((p) => String(p.id || p.product_id) === pid);
-        const availStock = opt ? Math.max(0, Number(opt.stock || 0)) : (prod ? Math.max(0, Number(prod.quantity || prod.stock || 0)) : 0);
+        const availStock = getSaleStockLimit(opt, prod);
         const prodName = opt?.clean_name || opt?.title || prod?.short_name || prod?.name || `Selected Product`;
 
         if (reqQty > availStock) {
