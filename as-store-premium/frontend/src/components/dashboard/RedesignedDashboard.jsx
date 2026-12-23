@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   ShoppingBag,
   CreditCard,
@@ -140,237 +141,162 @@ const SparklineChart = React.memo(function SparklineChart({ data = [], color = '
   );
 });
 
-// Interactive Area Chart for Sales Overview
-const SalesOverviewChart = React.memo(function SalesOverviewChart({ timeframe, setTimeframe, currency, totals, salesOverview }) {
-  const chartDataMap = useMemo(() => {
-    if (salesOverview && Object.keys(salesOverview).length) {
-      return salesOverview;
-    }
-    return {
-      Today: [
-        { label: '08:00', sales: 0, orders: 0 },
-        { label: '10:00', sales: 0, orders: 0 },
-        { label: '12:00', sales: 0, orders: 0 },
-        { label: '14:00', sales: 0, orders: 0 },
-        { label: '16:00', sales: 0, orders: 0 },
-        { label: '18:00', sales: 0, orders: 0 },
-        { label: '20:00', sales: 0, orders: 0 },
-        { label: '22:00', sales: totals?.today_sales || 0, orders: totals?.today_orders || 0 },
-      ],
-      Yesterday: [
-        { label: '08:00', sales: 0, orders: 0 },
-        { label: '12:00', sales: 0, orders: 0 },
-        { label: '16:00', sales: 0, orders: 0 },
-        { label: '20:00', sales: 0, orders: 0 },
-      ],
-      Weekly: [
-        { label: 'Mon', sales: 0, orders: 0 },
-        { label: 'Tue', sales: 0, orders: 0 },
-        { label: 'Wed', sales: 0, orders: 0 },
-        { label: 'Thu', sales: 0, orders: 0 },
-        { label: 'Fri', sales: 0, orders: 0 },
-        { label: 'Sat', sales: 0, orders: 0 },
-        { label: 'Sun', sales: 0, orders: 0 },
-      ],
-      Monthly: [
-        { label: 'Week 1', sales: 0, orders: 0 },
-        { label: 'Week 2', sales: 0, orders: 0 },
-        { label: 'Week 3', sales: 0, orders: 0 },
-        { label: 'Week 4', sales: 0, orders: 0 },
-      ]
-    };
-  }, [totals, salesOverview]);
+const SALES_PERIODS = [
+  ['Monthly', 'Month comparison'],
+  ['Today', 'Today'],
+  ['Yesterday', 'Yesterday'],
+  ['Weekly', 'Last 7 days'],
+];
+const formatOrderCount = new Intl.NumberFormat('en-IN');
+const signedOrderCount = new Intl.NumberFormat('en-IN', { signDisplay: 'exceptZero' });
+const formatOrderChange = new Intl.NumberFormat('en-IN', {
+  style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero',
+});
+const formatSalesAxis = new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1,
+});
+const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const currentColor = '#0d9488';
+const previousColor = '#64748b';
 
-  const currentData = chartDataMap[timeframe] || chartDataMap['Today'];
-  const [hoverIndex, setHoverIndex] = useState(null);
-
-  // Period total and order count
-  const periodTotal = useMemo(() => {
-    if (timeframe === 'Today' || timeframe === 'Yesterday') {
-      return currentData[currentData.length - 1]?.sales || 0;
-    }
-    return currentData.reduce((sum, d) => sum + Number(d.sales || 0), 0);
-  }, [currentData, timeframe]);
-
-  const periodOrders = useMemo(() => {
-    if (timeframe === 'Today' || timeframe === 'Yesterday') {
-      return currentData[currentData.length - 1]?.orders || 0;
-    }
-    return currentData.reduce((sum, d) => sum + Number(d.orders || 0), 0);
-  }, [currentData, timeframe]);
-
-  const maxVal = Math.max(...currentData.map(d => Number(d.sales || 0))) * 1.15 || 100000;
-  const chartHeight = 220;
-  const chartWidth = 650;
-
-  const points = currentData.map((d, i) => {
-    const x = (i / Math.max(currentData.length - 1, 1)) * chartWidth;
-    const y = chartHeight - (Number(d.sales || 0) / maxVal) * (chartHeight - 40) - 20;
-    return `${x},${y}`;
-  }).join(' ');
-
-  const areaPoints = `0,${chartHeight} ${points} ${chartWidth},${chartHeight}`;
+const SalesOverviewChart = React.memo(function SalesOverviewChart({
+  timeframe, setTimeframe, currency, salesOverview, monthlyComparison,
+}) {
+  const [metric, setMetric] = useState('orders');
+  const gradient = React.useId();
+  const monthly = timeframe === 'Monthly';
+  const comparison = monthly ? monthlyComparison : null;
+  const previousLabel = comparison ? monthLabel.format(new Date(comparison.previousMonth + '-01T00:00:00Z')) : '';
+  const currentLabel = comparison ? monthLabel.format(new Date(comparison.month + '-01T00:00:00Z')) : '';
+  const data = monthly ? comparison?.series : salesOverview?.[timeframe];
+  const isOrders = metric === 'orders';
+  const currentKey = monthly ? (isOrders ? 'currentOrders' : 'currentSales') : metric;
+  const previousKey = isOrders ? 'previousOrders' : 'previousSales';
+  const formatValue = isOrders ? value => formatOrderCount.format(value) : currency;
+  const periodTotal = timeframe === 'Weekly'
+    ? data?.reduce((sum, point) => sum + Number(point[metric] || 0), 0)
+    : data?.at(-1)?.[metric];
+  const currentTotal = isOrders ? comparison?.currentOrders : comparison?.currentSales;
+  const priorTotal = isOrders ? comparison?.previousOrders : comparison?.previousSales;
+  const change = comparison?.orderChange || 0;
+  const ChangeIcon = change > 0 ? TrendingUp : change < 0 ? TrendingDown : null;
+  const changeColor = change > 0 ? 'text-emerald-700 dark:text-emerald-400'
+    : change < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200';
 
   return (
-    <div className="bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-md relative overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="p-1.5 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400">
-              <BarChart3 className="w-4 h-4" />
-            </span>
-            <span className="text-xs font-black uppercase tracking-widest text-slate-400">Revenue & Sales Trends</span>
-          </div>
-          <h2 className="text-xl font-black tracking-tight text-slate-800 dark:text-white">Sales Performance Overview</h2>
-          <div className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-            {timeframe} Total: <strong className="text-teal-600 dark:text-teal-400 font-extrabold">{currency(periodTotal)}</strong> ({periodOrders} {periodOrders === 1 ? 'order' : 'orders'})
-          </div>
+    <section aria-labelledby="sales-overview-title" className="min-w-0 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h2 id="sales-overview-title" className="flex items-center gap-2.5 text-xl font-black tracking-tight text-slate-900 dark:text-white">
+          <span className="rounded-xl bg-teal-50 p-2 text-teal-700 dark:bg-teal-950 dark:text-teal-400">
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+          </span>
+          Sales performance
+        </h2>
+        <div role="group" aria-label="Sales period" className="flex max-w-full flex-wrap gap-0.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+          {SALES_PERIODS.map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={timeframe === key} onClick={() => setTimeframe(key)}
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${timeframe === key
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'}`}>
+              {label}
+            </button>
+          ))}
         </div>
+      </header>
 
-        {/* Timeframe Selector Pills */}
-        <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800/80 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 self-start sm:self-auto">
-          {['Today', 'Yesterday', 'Weekly', 'Monthly'].map(tf => (
-            <button
-              key={tf}
-              type="button"
-              onClick={() => setTimeframe(tf)}
-              className={`relative px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                timeframe === tf
-                  ? 'text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {timeframe === tf && (
-                <motion.div
-                  layoutId="activeSalesTimeframe"
-                  className="absolute inset-0 bg-slate-900 dark:bg-teal-600 rounded-xl shadow-md"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                />
-              )}
-              <span className="relative z-10">{tf}</span>
+      {comparison && (
+        <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-700 sm:grid-cols-3">
+          <div className="bg-teal-50/70 p-3.5 dark:bg-teal-950/60 sm:p-4">
+            <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">{currentLabel}</dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-950 dark:text-white">{formatValue(currentTotal)}</dd>
+            <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">Days 1–{comparison.todayDay} · {metric}</dd>
+          </div>
+          <div className="bg-slate-50 p-3.5 dark:bg-slate-900 sm:p-4">
+            <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">{previousLabel}</dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-950 dark:text-white">{formatValue(priorTotal)}</dd>
+            <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">Full month · {metric}</dd>
+          </div>
+          <div className="col-span-2 bg-slate-50 p-3.5 dark:bg-slate-900 sm:col-span-1 sm:p-4">
+            <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">Order change</dt>
+            <dd className={`mt-1 flex items-center gap-1.5 text-2xl font-bold tabular-nums ${changeColor}`}>
+              {ChangeIcon && <ChangeIcon size={18} aria-hidden="true" />}
+              {comparison.orderChangePct === null
+                ? signedOrderCount.format(change) + ' orders'
+                : formatOrderChange.format(comparison.orderChangePct / 100)}
+            </dd>
+            <dd className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              {comparison.orderChangePct === null
+                ? 'Zero orders in the prior period'
+                : signedOrderCount.format(change) + ' orders'} · Days 1–{comparison.daysCompared} in both months
+            </dd>
+          </div>
+        </dl>
+      )}
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+          {comparison && <>
+            <span className="inline-flex items-center gap-2"><span className="h-0.5 w-4 bg-teal-600" />{currentLabel}</span>
+            <span className="inline-flex items-center gap-2"><span className="w-4 border-t-2 border-dashed border-slate-500" />{previousLabel}</span>
+          </>}
+          {!monthly && periodTotal != null && (
+            <strong className="text-sm text-slate-900 dark:text-white">{formatValue(periodTotal)}{isOrders ? ' orders' : ' revenue'}</strong>
+          )}
+        </div>
+        <div role="group" aria-label="Chart metric" className="flex gap-1 rounded-lg border border-slate-200 p-0.5 dark:border-slate-700">
+          {['orders', 'sales'].map(key => (
+            <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold ${metric === key
+                ? 'bg-slate-900 text-white dark:bg-teal-700' : 'text-slate-600 dark:text-slate-300'}`}>
+              {key === 'orders' ? 'Orders' : 'Revenue'}
             </button>
           ))}
         </div>
       </div>
 
-      {/* SVG Chart Container */}
-      <div className="relative w-full overflow-x-auto pt-4 pb-2">
-        <div className="min-w-[500px]">
-          <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} className="w-full h-[220px] overflow-visible">
-            <defs>
-              <linearGradient id="salesOverviewAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0d9488" stopOpacity={0.35} />
-                <stop offset="100%" stopColor="#0d9488" stopOpacity={0.0} />
-              </linearGradient>
-              <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="3" result="blur" />
-                <feComposite in="SourceGraphic" in2="blur" operator="over" />
-              </filter>
-            </defs>
-
-            {/* Grid horizontal lines */}
-            {[0, 0.25, 0.5, 0.75, 1].map((pct, i) => {
-              const y = chartHeight - pct * (chartHeight - 40) - 20;
-              return (
-                <line
-                  key={i}
-                  x1="0"
-                  y1={y}
-                  x2={chartWidth}
-                  y2={y}
-                  stroke="currentColor"
-                  className="text-slate-100 dark:text-slate-800/60"
-                  strokeDasharray="4 4"
-                  strokeWidth="1"
-                />
-              );
-            })}
-
-            {/* Area Fill */}
-            <motion.polygon
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.5 }}
-              points={areaPoints}
-              fill="url(#salesOverviewAreaGradient)"
-            />
-
-            {/* Line Path */}
-            <motion.polyline
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              fill="none"
-              stroke="#0d9488"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={points}
-              filter="url(#glow)"
-            />
-
-            {/* Interactive Data Points */}
-            {currentData.map((d, i) => {
-              const x = (i / (currentData.length - 1)) * chartWidth;
-              const y = chartHeight - (d.sales / maxVal) * (chartHeight - 40) - 20;
-              const isHovered = hoverIndex === i;
-
-              return (
-                <g key={i} onMouseEnter={() => setHoverIndex(i)} onMouseLeave={() => setHoverIndex(null)}>
-                  {/* Vertical guide line on hover */}
-                  {isHovered && (
-                    <line
-                      x1={x}
-                      y1="0"
-                      x2={x}
-                      y2={chartHeight}
-                      stroke="#0d9488"
-                      strokeWidth="1.5"
-                      strokeDasharray="3 3"
-                    />
-                  )}
-                  {/* Outer circle halo */}
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={isHovered ? "7" : "4.5"}
-                    className={`${isHovered ? 'fill-teal-500 stroke-white dark:stroke-slate-900' : 'fill-white dark:fill-slate-900 stroke-teal-600'} transition-all cursor-pointer`}
-                    strokeWidth="2.5"
-                  />
-                </g>
-              );
-            })}
-          </svg>
-
-          {/* Hover Tooltip Overlay */}
-          {hoverIndex !== null && currentData[hoverIndex] && (
-            <motion.div
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="absolute top-2 left-1/2 -translate-x-1/2 px-4 py-2 bg-slate-900 text-white rounded-xl text-xs shadow-xl border border-slate-700 flex items-center gap-3 z-20 pointer-events-none"
-            >
-              <div>
-                <span className="text-[10px] text-slate-400 block font-bold">{currentData[hoverIndex].label}</span>
-                <strong className="text-teal-400 font-black text-sm">{currency(currentData[hoverIndex].sales)}</strong>
-              </div>
-              <div className="border-l border-slate-700 pl-3">
-                <span className="text-[10px] text-slate-400 block font-bold">Orders</span>
-                <strong className="text-white font-extrabold text-xs">{currentData[hoverIndex].orders} transactions</strong>
-              </div>
-            </motion.div>
-          )}
-
-          {/* X Axis Labels */}
-          <div className="flex justify-between items-center px-1 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400">
-            {currentData.map((d, i) => (
-              <span key={i} className={hoverIndex === i ? 'text-teal-600 dark:text-teal-400 font-extrabold' : ''}>
-                {d.label}
-              </span>
-            ))}
+      {data?.length ? (
+        <>
+          <div className="mt-4 h-60 sm:h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor={currentColor} stopOpacity={0.19} />
+                    <stop offset="100%" stopColor={currentColor} stopOpacity={0.01} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="currentColor" className="text-slate-200 dark:text-slate-700" strokeDasharray="3 4" />
+                <XAxis dataKey={monthly ? 'day' : 'label'} tickLine={false} axisLine={false}
+                  minTickGap={16} tickMargin={9} tick={{ fill: '#64748b', fontSize: 11 }} />
+                <YAxis tickLine={false} axisLine={false} width={52} allowDecimals={!isOrders} tickCount={5}
+                  domain={[0, max => Math.max(max, 1)]}
+                  tickFormatter={value => isOrders ? formatOrderCount.format(value) : formatSalesAxis.format(value)}
+                  tick={{ fill: '#64748b', fontSize: 11 }} />
+                <Tooltip labelFormatter={label => monthly ? 'Day ' + label : label}
+                  formatter={(value, name) => [formatValue(value), name]}
+                  contentStyle={{ backgroundColor: '#0f172a', border: 0, borderRadius: 12, fontSize: 12 }}
+                  labelStyle={{ color: '#f8fafc', fontWeight: 700 }} itemStyle={{ color: '#e2e8f0' }} />
+                {monthly && <Area type="linear" dataKey={previousKey} name={previousLabel} stroke={previousColor}
+                  strokeWidth={2} strokeDasharray="5 4" fill="none" dot={false} isAnimationActive={false} />}
+                <Area type="linear" dataKey={currentKey} name={monthly ? currentLabel : (isOrders ? 'Orders' : 'Revenue')}
+                  stroke={currentColor} strokeWidth={2.5} fill={`url(#${gradient})`}
+                  dot={monthly && comparison.todayDay === 1 ? { r: 3 } : false}
+                  activeDot={{ r: 4 }} isAnimationActive={false} />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
+          <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+            {monthly ? `Day of month · Cumulative ${isOrders ? 'orders' : 'revenue'}`
+              : timeframe === 'Weekly' ? (isOrders ? 'Orders per day' : 'Revenue per day')
+                : `Time (IST) · Cumulative ${isOrders ? 'orders' : 'revenue'}`}
+          </p>
+        </>
+      ) : (
+        <div className="mt-4 grid h-60 place-items-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          {monthly && salesOverview ? 'Monthly comparison is unavailable.' : 'Sales data is unavailable.'}
         </div>
-      </div>
-    </div>
+      )}
+    </section>
   );
 });
 
@@ -556,7 +482,7 @@ const RedesignedDashboard = React.memo(function RedesignedDashboard({
   closeGlobalSearch = () => {},
   isSearchingProducts = false,
 }) {
-  const [timeframe, setTimeframe] = useState('Today');
+  const [timeframe, setTimeframe] = useState('Monthly');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [liveTime, setLiveTime] = useState('');
   const notificationRef = useRef(null);
@@ -890,9 +816,6 @@ const RedesignedDashboard = React.memo(function RedesignedDashboard({
                 </span>
                 <span className="text-xs font-black uppercase tracking-wider text-slate-400">Sales Today</span>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-[11px] font-black flex items-center gap-1">
-                <TrendingUp className="w-3 h-3" /> +18%
-              </span>
             </div>
 
             <div className="flex items-end justify-between pt-1">
@@ -1087,8 +1010,8 @@ const RedesignedDashboard = React.memo(function RedesignedDashboard({
         timeframe={timeframe}
         setTimeframe={setTimeframe}
         currency={currency}
-        totals={data.dashboard?.totals}
         salesOverview={data.dashboard?.salesOverview}
+        monthlyComparison={data.dashboard?.monthlyComparison}
       />
 
       {/* ---------------------------------------------------- */}

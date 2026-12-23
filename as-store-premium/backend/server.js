@@ -1026,10 +1026,59 @@ app.get('/api/bootstrap', authenticateToken, async (req, res) => {
   res.json({ shops, products, reference, priceVisibility, warehouse });
 });
 
+function buildMonthlySalesComparison(rows, todayDate, previousMonthStart) {
+  const month = todayDate.slice(0, 7);
+  const previousMonth = previousMonthStart.slice(0, 7);
+  const [year, monthNumber, todayDay] = todayDate.split('-').map(Number);
+  const previousDays = new Date(Date.UTC(year, monthNumber - 1, 0)).getUTCDate();
+  const currentDays = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const daysCompared = Math.min(todayDay, previousDays);
+  const byDate = new Map(rows.map(row => [row.day, row]));
+  const current = { orders: 0, sales: 0 };
+  const previous = { orders: 0, sales: 0 };
+  const series = Array.from({ length: Math.max(currentDays, previousDays) }, (_, index) => {
+    const day = index + 1;
+    const suffix = '-' + String(day).padStart(2, '0');
+    const currentDay = byDate.get(month + suffix);
+    const previousDay = byDate.get(previousMonth + suffix);
+    current.orders += Number(currentDay?.orders || 0);
+    current.sales += Number(currentDay?.sales || 0);
+    previous.orders += Number(previousDay?.orders || 0);
+    previous.sales += Number(previousDay?.sales || 0);
+    return {
+      day,
+      currentOrders: day <= todayDay ? current.orders : null,
+      previousOrders: day <= previousDays ? previous.orders : null,
+      currentSales: day <= todayDay ? money(current.sales) : null,
+      previousSales: day <= previousDays ? money(previous.sales) : null,
+    };
+  });
+  const matched = series[daysCompared - 1];
+  const orderChange = matched.currentOrders - matched.previousOrders;
+  return {
+    month, previousMonth, todayDay, previousDays, daysCompared, series,
+    currentOrders: current.orders,
+    previousOrders: previous.orders,
+    currentSales: money(current.sales),
+    previousSales: money(previous.sales),
+    orderChange,
+    orderChangePct: matched.previousOrders > 0 ? (orderChange / matched.previousOrders) * 100 : null,
+  };
+}
+
 app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) => {
   const isSuper = req.user.role === 'superadmin';
   const shopId = await resolveShopId(isShopStaffRole(req.user.role) ? Number(req.user.shop_id) : scopeShopId(req));
-  const trendDays = lastDays();
+  const dateParts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const datePartsByType = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
+  const todayDate = [datePartsByType.year, datePartsByType.month, datePartsByType.day].join('-');
+  const trendDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(todayDate + 'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate() + index - 6);
+    return date.toISOString().slice(0, 10);
+  });
   const trendPlaceholders = trendDays.map(() => '?').join(', ');
   const visibleBatchAccess = batchAccessSql(req.user);
   const visibleBatchShopScope = shopId ? `AND ib.shop_id = ${Number(shopId)}` : '';
@@ -1039,10 +1088,12 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
   const paymentShopScope = shopId ? `AND pm.shop_id = ${Number(shopId)}` : '';
   const creditNoteShopScope = shopId ? `AND cn.shop_id = ${Number(shopId)}` : '';
 
-  const todayDate = today();
   const monthStart = todayDate.slice(0, 7) + '-01';
-  const yesterdayDate = lastDays(2)[0];
-  const dateExpr = "COALESCE(sa.invoice_date, (CASE WHEN sa.sale_date ~ '^\\d{4}-\\d{2}-\\d{2}' THEN SUBSTRING(sa.sale_date FROM 1 FOR 10)::date ELSE NULL END), (sa.created_at AT TIME ZONE 'Asia/Kolkata')::date)";
+  const previousMonth = new Date(monthStart + 'T00:00:00Z');
+  previousMonth.setUTCMonth(previousMonth.getUTCMonth() - 1);
+  const previousMonthStart = previousMonth.toISOString().slice(0, 10);
+  const yesterdayDate = trendDays[5];
+  const dateExpr = "COALESCE(sa.invoice_date, (CASE WHEN sa.sale_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN SUBSTRING(sa.sale_date FROM 1 FOR 10)::date ELSE NULL END), (sa.created_at AT TIME ZONE 'Asia/Kolkata')::date)";
 
   const [totals, lowStock, shopWise, topProducts, salesTrendRows, pendingTrendRows, modelAvailability] = await Promise.all([
     getRecord(`
@@ -1199,7 +1250,7 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
   `, shopId ? [shopId] : []);
 
   // Compute live real dataset for SalesOverviewChart (Today, Yesterday, Weekly, Monthly)
-  const timeSlots = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
+  const timeSlots = Array.from({ length: 12 }, (_, index) => String((index + 1) * 2).padStart(2, '0') + ':00');
   const daySalesRaw = await allRecords(`
     SELECT 
       sa.total_amount,
@@ -1252,30 +1303,23 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
     };
   });
 
-  // Monthly data: Current month broken into Week 1, Week 2, Week 3, Week 4
-  const monthWeeksRows = await allRecords(`
-    SELECT
-      CASE 
-        WHEN EXTRACT(DAY FROM ${dateExpr}) <= 7 THEN 'Week 1'
-        WHEN EXTRACT(DAY FROM ${dateExpr}) <= 14 THEN 'Week 2'
-        WHEN EXTRACT(DAY FROM ${dateExpr}) <= 21 THEN 'Week 3'
-        ELSE 'Week 4'
-      END AS label,
-      COALESCE(SUM(sa.total_amount), 0) AS sales,
-      COUNT(sa.id) AS orders
+  const monthlyRows = await allRecords(`
+    SELECT ${dateExpr}::text AS day, SUM(sa.total_amount) AS sales, COUNT(*) AS orders
     FROM sales sa
-    WHERE ${dateExpr} >= ?::date AND sa.status NOT IN ('cancelled', 'void') ${shopId ? 'AND sa.shop_id = ?' : ''}
-    GROUP BY label
-  `, shopId ? [monthStart, shopId] : [monthStart]);
-  const monthWeeksMap = new Map(monthWeeksRows.map(r => [r.label, { sales: Number(r.sales || 0), orders: Number(r.orders || 0) }]));
-  const monthlyData = ['Week 1', 'Week 2', 'Week 3', 'Week 4'].map((wLabel) => {
-    const entry = monthWeeksMap.get(wLabel) || { sales: 0, orders: 0 };
-    return {
-      label: wLabel,
-      sales: money(entry.sales),
-      orders: entry.orders,
-    };
-  });
+    WHERE ${dateExpr} BETWEEN ?::date AND ?::date
+      AND sa.status NOT IN ('cancelled', 'void') ${shopId ? 'AND sa.shop_id = ?' : ''}
+    GROUP BY 1
+  `, shopId ? [previousMonthStart, todayDate, shopId] : [previousMonthStart, todayDate]);
+  const monthlyComparison = buildMonthlySalesComparison(monthlyRows, todayDate, previousMonthStart);
+
+  const monthlyData = ['Week 1', 'Week 2', 'Week 3', 'Week 4'].map(label => ({ label, sales: 0, orders: 0 }));
+  for (const row of monthlyRows) {
+    if (row.day < monthStart) continue;
+    const day = Number(row.day.slice(-2));
+    const week = monthlyData[Math.min(Math.floor((day - 1) / 7), 3)];
+    week.sales += Number(row.sales || 0);
+    week.orders += Number(row.orders || 0);
+  }
 
   const salesOverview = {
     Today: buildHourlyData(todayDate),
@@ -1295,6 +1339,7 @@ app.get('/api/dashboard', authenticateToken, requireShopStaff, async (req, res) 
       pending: trendValues(pendingTrendRows),
     },
     salesOverview,
+    monthlyComparison,
     mfgBrandStats: {
       products: mfgProducts,
       stockAndValue: mfgStockAndValue,
